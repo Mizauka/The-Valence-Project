@@ -1,156 +1,217 @@
 // ─── usePlan ──────────────────────────────────────────────────────
-// Medication plan management: list, create, edit, delete.
-// Plans are stored as JSON in localStorage/OPFS with a simple schema.
+// Shared singleton store for medication plan templates (persisted in OPFS).
 
-import { ref, computed } from 'vue'
-import type { DrugRecord } from '../services/types'
+import { ref, computed, watch } from 'vue'
+import {
+  addDosesBatch,
+  engineRevision,
+  getDrugById,
+  loadPlansStorage,
+  savePlansStorage,
+} from '../services/engineStore'
+import { doseToMg, generateUUID, type DoseInput, type Plan, type PlanDose } from '../engine'
 
-export interface PlanDose {
-  drug_id: string
-  drugName: string
-  dose_amount: number
-  dose_unit: string
-  route: string
-  interval_h: number   // dosing interval in hours
-  duration_d: number   // total duration in days
-}
+export type { Plan, PlanDose }
 
-export interface Plan {
-  id: string
-  name: string
-  description: string
-  createdAt: string
-  updatedAt: string
-  doses: PlanDose[]
-}
+const plans = ref<Plan[]>([])
+const searchQuery = ref('')
+const selectedPlanId = ref<string | null>(null)
+const editingPlan = ref<Plan | null>(null)
+const loading = ref(false)
+let _loaded = false
+let _watcherInstalled = false
 
-const STORAGE_KEY = 'valence_plans'
+const selectedPlan = computed(() =>
+  plans.value.find(p => p.id === selectedPlanId.value) ?? null,
+)
 
-function loadPlans(): Plan[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : []
-  } catch {
-    return []
+const filteredPlans = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return plans.value
+  return plans.value.filter(p =>
+    p.name.toLowerCase().includes(q) ||
+    p.description.toLowerCase().includes(q) ||
+    p.doses.some(d => d.drugName.toLowerCase().includes(q)),
+  )
+})
+
+const groupedPlans = computed(() => {
+  const map = new Map<string, Plan[]>()
+  for (const plan of filteredPlans.value) {
+    const date = (plan.updatedAt || plan.createdAt || '').slice(0, 10).replace(/-/g, '/') || '未分类'
+    let bucket = map.get(date)
+    if (!bucket) {
+      bucket = []
+      map.set(date, bucket)
+    }
+    bucket.push(plan)
   }
-}
+  return Array.from(map.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, items]) => ({ date, plans: items }))
+})
 
-function savePlans(plans: Plan[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(plans))
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    plans.value = await loadPlansStorage()
+    _loaded = true
+  } finally {
+    loading.value = false
+  }
 }
 
 export function usePlan() {
-  const plans = ref<Plan[]>(loadPlans())
-  const selectedPlanId = ref<string | null>(null)
-  const editingPlan = ref<Plan | null>(null)
+  if (!_watcherInstalled) {
+    _watcherInstalled = true
+    watch(engineRevision, () => {
+      load()
+    }, { immediate: true })
+  } else if (!_loaded) {
+    load()
+  }
 
-  const selectedPlan = computed(() =>
-    plans.value.find(p => p.id === selectedPlanId.value) || null
-  )
+  function setSearch(q: string): void {
+    searchQuery.value = q
+  }
 
-  const groupedPlans = computed(() => {
-    const map = new Map<string, Plan[]>()
-    for (const plan of plans.value) {
-      const date = plan.createdAt.slice(0, 10).replace(/-/g, '/')
-      if (!map.has(date)) map.set(date, [])
-      map.get(date)!.push(plan)
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([date, items]) => ({ date, plans: items }))
-  })
-
-  function selectPlan(id: string) {
+  function selectPlan(id: string | null): void {
     selectedPlanId.value = id
   }
 
-  function startNew() {
+  function startNew(): void {
+    selectedPlanId.value = null
     editingPlan.value = {
-      id: crypto.randomUUID(),
+      id: generateUUID(),
       name: '',
       description: '',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       doses: [],
+      reminder: {
+        enabled: false,
+        time: '09:00',
+        intervalDays: 1,
+      },
     }
   }
 
-  function startEdit(plan?: Plan) {
-    editingPlan.value = plan
-      ? { ...plan, doses: plan.doses.map(d => ({ ...d })) }
-      : null
+  function startEdit(plan?: Plan | null): void {
+    if (!plan) {
+      editingPlan.value = null
+      return
+    }
+    selectedPlanId.value = plan.id
+    editingPlan.value = {
+      ...plan,
+      doses: plan.doses.map(d => ({ ...d })),
+      reminder: plan.reminder
+        ? { ...plan.reminder }
+        : { enabled: false, time: '09:00', intervalDays: 1 },
+    }
   }
 
-  function cancelEdit() {
+  function cancelEdit(): void {
     editingPlan.value = null
   }
 
-  function addDoseToPlan(dose: PlanDose) {
+  function addDoseToPlan(dose: PlanDose): void {
     if (!editingPlan.value) return
-    editingPlan.value.doses.push(dose)
+    editingPlan.value.doses.push({ ...dose })
   }
 
-  function removeDoseFromPlan(index: number) {
+  function removeDoseFromPlan(index: number): void {
     if (!editingPlan.value) return
     editingPlan.value.doses.splice(index, 1)
   }
 
-  async function savePlan() {
-    if (!editingPlan.value) return
-    const plan = editingPlan.value
-    plan.updatedAt = new Date().toISOString()
+  async function savePlan(): Promise<Plan | null> {
+    if (!editingPlan.value) return null
+    const now = new Date().toISOString()
+    const plan: Plan = {
+      ...editingPlan.value,
+      name: editingPlan.value.name.trim() || '未命名方案',
+      updatedAt: now,
+      doses: editingPlan.value.doses.map(d => ({ ...d })),
+      reminder: editingPlan.value.reminder
+        ? {
+            enabled: Boolean(editingPlan.value.reminder.enabled),
+            time: editingPlan.value.reminder.time || '09:00',
+            intervalDays: Math.max(1, Math.round(Number(editingPlan.value.reminder.intervalDays) || 1)),
+          }
+        : undefined,
+    }
 
     const idx = plans.value.findIndex(p => p.id === plan.id)
     if (idx >= 0) {
-      plans.value[idx] = { ...plan }
+      plans.value = plans.value.map((p, i) => (i === idx ? plan : p))
     } else {
-      plans.value.push({ ...plan })
+      plans.value = [plan, ...plans.value]
     }
-    savePlans(plans.value)
+    await savePlansStorage(plans.value)
     selectedPlanId.value = plan.id
     editingPlan.value = null
+    return plan
   }
 
-  async function deletePlan(id: string) {
+  async function deletePlan(id: string): Promise<void> {
     plans.value = plans.value.filter(p => p.id !== id)
     if (selectedPlanId.value === id) selectedPlanId.value = null
-    savePlans(plans.value)
+    if (editingPlan.value?.id === id) editingPlan.value = null
+    await savePlansStorage(plans.value)
   }
 
-  // Quickly add all doses from a plan as actual dose records
-  function getDoseRecordsFromPlan(plan: Plan): Array<{
-    drug_id: string
-    dose_amount: number
-    timestamp: number
-    route: string
-  }> {
-    const records: Array<{
-      drug_id: string
-      dose_amount: number
-      timestamp: number
-      route: string
-    }> = []
+  async function applyPlan(planId: string, startTimeMs: number = Date.now()): Promise<number> {
+    const plan = plans.value.find(p => p.id === planId)
+    if (!plan || plan.doses.length === 0) return 0
 
-    const startTime = Date.now() / 3600_000 // current time in hours
+    const startH = startTimeMs / 3_600_000
+    const batch: DoseInput[] = []
+
     for (const dose of plan.doses) {
-      const numDoses = Math.floor((dose.duration_d * 24) / dose.interval_h)
+      if (dose.interval_h <= 0 || dose.duration_d <= 0 || dose.dose_amount <= 0) continue
+      const drug = await getDrugById(dose.drug_id)
+      const density = drug?.parameters.density_g_per_ml ?? 1.0
+      const amountMg = doseToMg(dose.dose_amount, dose.dose_unit || 'mg', density)
+      const numDoses = Math.max(1, Math.floor((dose.duration_d * 24) / dose.interval_h))
+
       for (let i = 0; i < numDoses; i++) {
-        records.push({
+        batch.push({
+          dose_id: generateUUID(),
           drug_id: dose.drug_id,
-          dose_amount: dose.dose_amount,
-          timestamp: startTime + i * dose.interval_h,
-          route: dose.route,
+          dose_amount: amountMg,
+          timestamp: startH + i * dose.interval_h,
+          route_of_administration: dose.route,
+          input_unit: dose.dose_unit,
         })
       }
     }
-    return records
+
+    if (batch.length > 0) {
+      await addDosesBatch(batch)
+    }
+    return batch.length
   }
 
   return {
-    plans, selectedPlanId, selectedPlan, groupedPlans,
+    plans,
+    filteredPlans,
+    searchQuery,
+    selectedPlanId,
+    selectedPlan,
+    groupedPlans,
     editingPlan,
-    selectPlan, startNew, startEdit, cancelEdit,
-    addDoseToPlan, removeDoseFromPlan, savePlan, deletePlan,
-    getDoseRecordsFromPlan,
+    loading,
+    load,
+    setSearch,
+    selectPlan,
+    startNew,
+    startEdit,
+    cancelEdit,
+    addDoseToPlan,
+    removeDoseFromPlan,
+    savePlan,
+    deletePlan,
+    applyPlan,
   }
 }

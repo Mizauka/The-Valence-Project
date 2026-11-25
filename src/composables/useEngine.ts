@@ -1,9 +1,5 @@
-// ─── useEngine ────────────────────────────────────────────────────
-// Engine initialization state for App.vue.
-// Provides reactive loading/error states for the WASM engine.
-
 import { ref, readonly } from 'vue'
-import { waitForEngine } from '../services/engineStore'
+import { waitForEngine, engineRevision } from '../services/engineStore'
 
 const isReady = ref(false)
 const isLoading = ref(false)
@@ -12,15 +8,15 @@ let _initStarted = false
 
 export function useEngine() {
   async function init(): Promise<void> {
-    if (_initStarted) return
+    if (_initStarted && (isReady.value || isLoading.value)) return
     _initStarted = true
     isLoading.value = true
     error.value = null
     try {
       await waitForEngine()
       isReady.value = true
-    } catch (e: any) {
-      error.value = e?.message || 'Failed to initialize engine'
+    } catch (e: unknown) {
+      error.value = e instanceof Error ? e.message : '初始化引擎失败'
       console.error('[useEngine] init failed:', e)
     } finally {
       isLoading.value = false
@@ -31,6 +27,7 @@ export function useEngine() {
     isReady: readonly(isReady),
     isLoading: readonly(isLoading),
     error: readonly(error),
+    revision: engineRevision,
     init,
   }
 }

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>跳转中…</title>
+  <script>
+    // GitHub Pages SPA fallback: store original route and redirect to app root
+    (function () {
+      var segs = location.pathname.split('/').filter(Boolean);
+      var base = segs.length > 0 && segs[0] === 'The-Valence-Project'
+        ? '/The-Valence-Project/'
+        : '/';
+      sessionStorage.setItem('spa-redirect', location.pathname + location.search + location.hash);
+      location.replace(base);
+    })();
+  </script>
+</head>
+<body>正在跳转到应用…</body>
+</html>

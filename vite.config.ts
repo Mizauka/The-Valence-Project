@@ -1,31 +1,35 @@
-import { fileURLToPath, URL } from "node:url";
-import { defineConfig } from "vite";
-import vueDevTools from "vite-plugin-vue-devtools";
-import vue from "@vitejs/plugin-vue";
+import { fileURLToPath, URL } from 'node:url'
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import vueDevTools from 'vite-plugin-vue-devtools'
 
 export default defineConfig(({ mode }) => ({
-  // GitHub Pages 部署基础路径（仓库名）。若使用自定义域名或 username.github.io 仓库，改为 '/'
   base: mode === 'production' ? '/The-Valence-Project/' : '/',
   server: {
     host: true,
   },
-  // 防止 Lit 实例重复（Vite 预打包时可能创建多份 lit 运行时）
   resolve: {
-    dedupe: ["lit", "lit-html", "@lit/reactive-element"],
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  build: {
+    chunkSizeWarningLimit: 500,
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/vue')) {
+            return 'vendor-vue'
+          }
+          if (id.includes('src/data/journalDrugs.json')) {
+            return 'data-journal'
+          }
+        },
+      },
     },
   },
   plugins: [
     ...(mode !== 'production' ? [vueDevTools()] : []),
-    vue({
-      template: {
-        compilerOptions: {
-          // 所有以 mdui- 或 m3e- 开头的标签名都是 web component
-          isCustomElement: (tag) =>
-            tag.startsWith("mdui-") || tag.startsWith("m3e-"),
-        },
-      },
-    }),
+    vue(),
   ],
-}));
+}))

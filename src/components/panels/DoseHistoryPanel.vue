@@ -1,0 +1,411 @@
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
+import IconGlyph from '../ui/IconGlyph.vue'
+import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { useDoseHistory, type DoseGroup } from '../../composables/useDoseHistory'
+import { useWorkbench } from '../../composables/useWorkbench'
+import { formatDoseAmount, formatRouteLabel } from '../../engine'
+import { formatTimeHM } from '../../composables/useDateTime'
+
+withDefaults(
+  defineProps<{
+    hideHeader?: boolean
+  }>(),
+  {
+    hideHeader: false,
+  },
+)
+
+const { groups, filteredDoses, doses, searchQuery, setSearch } = useDoseHistory()
+const { editingDoseId, openAddDoseTab, openDoseInspector } = useWorkbench()
+
+// Progressive windowing so 1,600+ dose histories mount and scroll smoothly at 60fps
+const PAGE_SIZE = 80
+const visibleLimit = ref(PAGE_SIZE)
+
+watch(searchQuery, () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+const visibleGroups = computed<DoseGroup[]>(() => {
+  const limit = visibleLimit.value
+  let count = 0
+  const out: DoseGroup[] = []
+  for (const g of groups.value) {
+    if (count >= limit) break
+    const remaining = limit - count
+    if (g.doses.length <= remaining) {
+      out.push(g)
+      count += g.doses.length
+    } else {
+      out.push({
+        date: g.date,
+        timestamp: g.timestamp,
+        doses: g.doses.slice(0, remaining),
+      })
+      count += remaining
+    }
+  }
+  return out
+})
+
+const remainingCount = computed(() => Math.max(0, filteredDoses.value.length - visibleLimit.value))
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+
+function handleListScroll(el: HTMLElement) {
+  if (remainingCount.value <= 0) return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 220) {
+    loadMore()
+  }
+}
+</script>
+
+<template>
+  <div class="sidebar-pane shape-rect">
+    <div v-if="!hideHeader" class="panel-header shape-rect">
+      <span class="panel-title">用药记录</span>
+      <button
+        type="button"
+        class="head-pill shape-pill"
+        title="记录新用药"
+        @click="openAddDoseTab()"
+      >
+        <IconGlyph name="plus" :size="11" />
+        <span>记录</span>
+      </button>
+    </div>
+
+    <div class="search-bar-row shape-rect">
+      <div class="flat-input-box pill" style="flex: 1">
+        <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text)" />
+        <input
+          type="text"
+          class="flat-input"
+          placeholder="筛选药物、途径…"
+          :value="searchQuery"
+          @input="setSearch(($event.target as HTMLInputElement).value)"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="clear-dot shape-circle"
+          @click="setSearch('')"
+        >
+          <IconGlyph name="close" :size="9" />
+        </button>
+      </div>
+    </div>
+
+    <div class="context-bar shape-rect">
+      <span class="context-label">历史时间线</span>
+      <span class="context-meta">{{ doses.length }} 条</span>
+    </div>
+
+    <CustomScrollArea class="pane-scroll" @scroll="handleListScroll">
+      <div class="pane-list-inner">
+        <div v-if="!visibleGroups.length" class="pane-empty">
+          <div class="empty-dot shape-circle" />
+          <div class="empty-title">{{ searchQuery ? '无匹配记录' : '暂无用药记录' }}</div>
+          <div class="empty-desc">点击上方「记录」添加第一条用药数据，曲线将实时生成。</div>
+        </div>
+
+        <div v-else class="date-groups">
+          <section v-for="group in visibleGroups" :key="group.date" class="date-group">
+            <div class="group-head shape-rect">
+              <span class="group-accent shape-rect" />
+              <span class="group-date">{{ group.date }}</span>
+              <span class="group-count shape-pill">{{ group.doses.length }}</span>
+            </div>
+
+            <div class="dose-rows">
+              <button
+                v-for="d in group.doses"
+                :key="d.dose_id"
+                type="button"
+                class="dose-row shape-rect"
+                :class="{ active: editingDoseId === d.dose_id }"
+                @click="openDoseInspector(d.dose_id)"
+              >
+                <span class="row-bar shape-rect" />
+                <span class="row-time">{{ formatTimeHM(d.timestamp) }}</span>
+                <span class="row-main">
+                  <strong class="row-name">{{ d.drugName }}</strong>
+                  <small class="row-sub">
+                    {{ formatDoseAmount(d.display_amount) }} {{ d.display_unit }} · {{ formatRouteLabel(d.route_of_administration) }}
+                  </small>
+                </span>
+                <IconGlyph name="chevron-right" :size="12" class="row-arrow" />
+              </button>
+            </div>
+          </section>
+
+          <button
+            v-if="remainingCount > 0"
+            type="button"
+            class="flat-btn secondary load-more-doses"
+            @click="loadMore"
+          >
+            加载更多历史记录（剩余 {{ remainingCount }} 条）
+          </button>
+        </div>
+      </div>
+    </CustomScrollArea>
+  </div>
+</template>
+
+<style scoped>
+.sidebar-pane {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+  user-select: none;
+}
+
+.panel-header {
+  height: 40px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--pane-pad);
+  gap: 8px;
+}
+
+.panel-title {
+  font-size: var(--ui-font-md);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+}
+
+.head-pill {
+  height: 24px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ui-font-sm);
+  font-weight: 800;
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  transition: background-color 0.18s var(--ease-nonlinear);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .head-pill:hover {
+    background-color: var(--accent-primary-hover);
+  }
+}
+
+.search-bar-row {
+  display: flex;
+  padding: 10px var(--pane-pad) 10px var(--pane-pad);
+}
+
+.clear-dot {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-chip);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.context-bar {
+  height: 30px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--pane-pad);
+  background-color: var(--bg-activity);
+}
+
+.context-label {
+  font-size: var(--ui-font-sm);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.context-meta {
+  font-size: var(--ui-font-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.pane-list-inner {
+  padding: var(--pane-pad) var(--pane-pad) var(--list-bottom-pad, var(--pane-pad)) var(--pane-pad);
+}
+
+.pane-empty {
+  padding: 32px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.empty-dot {
+  width: 12px;
+  height: 12px;
+  background-color: var(--accent-primary);
+}
+
+.empty-title {
+  font-size: var(--ui-font-base);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.empty-desc {
+  font-size: var(--ui-font-sm);
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.date-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  background-color: var(--bg-activity);
+}
+
+.group-accent {
+  width: 3px;
+  height: 12px;
+  background-color: var(--accent-primary);
+}
+
+.group-date {
+  flex: 1;
+  font-size: var(--ui-font-sm);
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-count {
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  padding: 1px 7px;
+  background-color: var(--accent-primary-soft);
+  color: var(--accent-primary-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dose-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dose-row {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 10px;
+  text-align: left;
+  transition: background-color 0.16s var(--ease-standard);
+}
+
+.dose-row:focus-visible {
+  outline: none;
+  background-color: var(--bg-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dose-row:hover {
+    background-color: var(--bg-hover);
+  }
+}
+
+.dose-row.active {
+  background-color: var(--accent-primary-soft);
+}
+
+.row-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background-color: transparent;
+}
+
+.dose-row.active .row-bar {
+  background-color: var(--accent-primary);
+}
+
+.row-time {
+  font-size: var(--ui-font-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-secondary-text);
+  flex-shrink: 0;
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.row-name {
+  font-size: var(--ui-font-md);
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-sub {
+  font-size: var(--ui-font-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-arrow {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.load-more-doses {
+  width: 100%;
+  margin-top: 6px;
+}
+</style>

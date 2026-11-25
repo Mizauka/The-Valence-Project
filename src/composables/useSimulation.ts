@@ -1,101 +1,169 @@
 // ─── useSimulation ────────────────────────────────────────────────
-// Module-level shared state for simulation results.
+// Reactive singleton simulation cache synced automatically via engineRevision.
 
-import { ref, readonly, shallowRef } from 'vue'
+import { ref, readonly, shallowRef, watch } from 'vue'
 import {
-  runSimulation, applyCalibration, getCalibrationBand,
+  isEngineReady,
+  runSimulation,
+  runSimulationSync,
+  getCalibrationBand,
+  getCalibrationBandSync,
+  engineRevision,
 } from '../services/engineStore'
-import type { SimulationOutput, CalibrationBand } from '../services/types'
+import {
+  interpolateConcentration,
+  type CalibrationBand,
+  type SimulationOutput,
+} from '../engine'
 
-export type DisplayUnit = 'pg/mL' | 'ng/mL' | 'µg/mL' | 'mg/L'
-
-const UNIT_ORDER: DisplayUnit[] = ['pg/mL', 'ng/mL', 'µg/mL', 'mg/L']
-const UNIT_FACTOR: Record<DisplayUnit, number> = {
-  'pg/mL': 1, 'ng/mL': 1e-3, 'µg/mL': 1e-6, 'mg/L': 1e-6,
+export interface SubstanceSummary {
+  name: string
+  groupId: string
+  unit: string
+  peak: number
+  peakTimeH: number
+  current: number
+  hasCalibration: boolean
+  calibratedCurrent: number | null
+  calibratedPeak: number | null
 }
-
-export function autoPickUnit(peakConc: number, rawUnit: string): { unit: DisplayUnit; factor: number } {
-  if (!peakConc || peakConc <= 0) return { unit: 'ng/mL', factor: 1e-3 }
-  for (const u of UNIT_ORDER) {
-    const scaled = peakConc * UNIT_FACTOR[u]
-    if (scaled >= 1 && scaled < 1000) return { unit: u, factor: UNIT_FACTOR[u] }
-  }
-  if (peakConc >= 1000) return { unit: 'mg/L', factor: 1e-6 }
-  return { unit: 'pg/mL', factor: 1 }
-}
-
-export function convertUnit(values: number[], factor: number): number[] {
-  return values.map(v => v * factor)
-}
-
-// ── Module-level shared state ─────────────────────────────────────
 
 const rawResults = shallowRef<SimulationOutput[]>([])
-const calibratedResults = shallowRef<Map<string, SimulationOutput>>(new Map())
 const calibrationBands = shallowRef<Map<string, CalibrationBand>>(new Map())
+const summaries = shallowRef<SubstanceSummary[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
-const selectedGroup = ref<string | null>(null)
-const selectedUnit = ref<DisplayUnit>('ng/mL')
-const unitFactor = ref(1)
+let _lastRevision = -1
+let _runToken = 0
+let _watcherInstalled = false
 
-export function useSimulation() {
-  async function simulate(): Promise<void> {
-    loading.value = true
-    error.value = null
-    try {
-      const raw = await runSimulation()
-      rawResults.value = raw
-      const calibMap = new Map<string, SimulationOutput>()
-      const bandMap = new Map<string, CalibrationBand>()
-      for (const sim of raw) {
-        if (!sim.drug_name || sim.time_h.length === 0) continue
-        try {
-          const calib = await applyCalibration(sim)
-          if (calib) calibMap.set(sim.drug_name, calib)
-        } catch { /* ignore */ }
-        try {
-          const band = await getCalibrationBand(sim)
-          if (band) bandMap.set(sim.drug_name, band)
-        } catch { /* ignore */ }
+function buildSummaries(
+  raw: SimulationOutput[],
+  bands: Map<string, CalibrationBand>,
+): SubstanceSummary[] {
+  const nowH = Date.now() / 3_600_000
+  return raw.map(r => {
+    let peak = 0
+    let peakIdx = 0
+    for (let i = 0; i < r.concentrations.length; i++) {
+      const v = r.concentrations[i]!
+      if (v > peak) {
+        peak = v
+        peakIdx = i
       }
-      calibratedResults.value = calibMap
-      calibrationBands.value = bandMap
-      if (raw.length > 0 && !selectedGroup.value && raw[0]) {
-        selectedGroup.value = raw[0].drug_name
+    }
+    const peakTimeH = r.time_h[peakIdx] ?? nowH
+    const current = interpolateConcentration(r.time_h, r.concentrations, nowH) ?? 0
+    const band = bands.get(r.drug_name)
+    let calibratedPeak: number | null = null
+    let calibratedCurrent: number | null = null
+    if (band && band.calibrated.length === r.time_h.length) {
+      let cPeak = 0
+      for (let i = 0; i < band.calibrated.length; i++) {
+        const v = band.calibrated[i]!
+        if (v > cPeak) cPeak = v
       }
-    } catch (e: any) {
-      error.value = e?.message || 'Simulation failed'
-    } finally {
+      calibratedPeak = cPeak
+      calibratedCurrent = interpolateConcentration(r.time_h, band.calibrated, nowH)
+    }
+
+    return {
+      name: r.drug_name,
+      groupId: r.group_id,
+      unit: r.display_unit || 'mg/L',
+      peak,
+      peakTimeH,
+      current,
+      hasCalibration: Boolean(band),
+      calibratedCurrent,
+      calibratedPeak,
+    }
+  })
+}
+
+function syncFromEngine(): void {
+  const rev = engineRevision.value
+  _runToken += 1
+  error.value = null
+  loading.value = false
+  try {
+    const raw = runSimulationSync()
+    const bandMap = new Map<string, CalibrationBand>()
+    for (const sim of raw) {
+      if (!sim.drug_name || sim.time_h.length === 0) continue
+      const band = getCalibrationBandSync(sim)
+      if (band) bandMap.set(sim.drug_name, band)
+    }
+    rawResults.value = raw
+    calibrationBands.value = bandMap
+    summaries.value = buildSummaries(raw, bandMap)
+    _lastRevision = rev
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : '模拟计算失败'
+  }
+}
+
+async function simulate(force = false): Promise<void> {
+  if (isEngineReady()) {
+    const rev = engineRevision.value
+    if (!force && rev === _lastRevision && rawResults.value.length > 0) return
+    syncFromEngine()
+    return
+  }
+
+  const rev = engineRevision.value
+  if (!force && rev === _lastRevision && rawResults.value.length > 0) return
+
+  const token = ++_runToken
+  loading.value = true
+  error.value = null
+  try {
+    const raw = await runSimulation()
+    if (token !== _runToken) return
+    const bandMap = new Map<string, CalibrationBand>()
+    for (const sim of raw) {
+      if (!sim.drug_name || sim.time_h.length === 0) continue
+      const band = await getCalibrationBand(sim)
+      if (token !== _runToken) return
+      if (band) bandMap.set(sim.drug_name, band)
+    }
+    rawResults.value = raw
+    calibrationBands.value = bandMap
+    summaries.value = buildSummaries(raw, bandMap)
+    _lastRevision = engineRevision.value
+  } catch (e: unknown) {
+    if (token === _runToken) {
+      error.value = e instanceof Error ? e.message : '模拟计算失败'
+    }
+  } finally {
+    if (token === _runToken) {
       loading.value = false
     }
   }
+}
 
-  function getGroupSim(groupName?: string): SimulationOutput | null {
-    const name = groupName || selectedGroup.value
-    if (!name) return null
-    return rawResults.value.find(s => s.drug_name === name) || null
-  }
-
-  function getCalibratedSim(groupName?: string): SimulationOutput | null {
-    const name = groupName || selectedGroup.value
-    if (!name) return null
-    return calibratedResults.value.get(name) || null
-  }
-
-  function getBand(groupName?: string): CalibrationBand | null {
-    const name = groupName || selectedGroup.value
-    if (!name) return null
-    return calibrationBands.value.get(name) || null
+export function useSimulation() {
+  if (!_watcherInstalled) {
+    _watcherInstalled = true
+    watch(
+      engineRevision,
+      () => {
+        if (isEngineReady()) {
+          syncFromEngine()
+        } else {
+          void simulate(true)
+        }
+      },
+      { immediate: true, flush: 'sync' },
+    )
   }
 
   return {
     rawResults: readonly(rawResults),
-    calibratedResults: readonly(calibratedResults),
     calibrationBands: readonly(calibrationBands),
+    summaries: readonly(summaries),
     loading: readonly(loading),
     error: readonly(error),
-    selectedGroup, selectedUnit, unitFactor,
-    simulate, getGroupSim, getCalibratedSim, getBand,
+    simulate,
   }
 }

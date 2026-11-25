@@ -1,67 +1,112 @@
 // ─── useCalibration ───────────────────────────────────────────────
-// Module-level shared state — all components see the same calibration data.
+// Reactive singleton store for calibration model and lab results.
 
-import { ref, shallowRef, computed } from 'vue'
+import { ref, shallowRef, computed, watch } from 'vue'
 import {
-  getCalibrationModel, setCalibrationModel,
-  addLabResult, clearLabResults, getLabResults,
+  isEngineReady,
+  getCalibrationModel,
+  getCalibrationModelSync,
+  setCalibrationModel,
+  addLabResult,
+  removeLabResult,
+  clearLabResults,
+  getLabResults,
+  getLabResultsSync,
+  engineRevision,
 } from '../services/engineStore'
-import type { LabResult } from '../services/types'
+import type { CalibrationModelType, LabResult } from '../engine'
 
-export type CalibrationModelType = 'ratio' | 'ou-kalman'
-
-// ── Module-level shared state ─────────────────────────────────────
+export type { CalibrationModelType }
 
 const model = ref<CalibrationModelType>('ratio')
 const labResults = shallowRef<LabResult[]>([])
 const loading = ref(false)
-let _loaded = false
+const searchQuery = ref('')
+let _watcherInstalled = false
+
+const filteredLabs = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return labResults.value
+  return labResults.value.filter(lab =>
+    (lab.group_id || '全部').toLowerCase().includes(q) ||
+    String(lab.conc_value).includes(q) ||
+    lab.unit.toLowerCase().includes(q),
+  )
+})
+
+const labCount = computed(() => labResults.value.length)
+
+async function load(): Promise<void> {
+  if (isEngineReady()) {
+    model.value = getCalibrationModelSync()
+    labResults.value = getLabResultsSync()
+    loading.value = false
+    return
+  }
+  loading.value = true
+  try {
+    const [m, labs] = await Promise.all([
+      getCalibrationModel(),
+      getLabResults(),
+    ])
+    model.value = m
+    labResults.value = labs
+  } finally {
+    loading.value = false
+  }
+}
 
 export function useCalibration() {
-  async function load(): Promise<void> {
-    loading.value = true
-    try {
-      model.value = (await getCalibrationModel()) as CalibrationModelType
-      labResults.value = await getLabResults()
-      _loaded = true
-    } finally {
-      loading.value = false
-    }
+  if (!_watcherInstalled) {
+    _watcherInstalled = true
+    watch(
+      engineRevision,
+      () => {
+        if (isEngineReady()) {
+          model.value = getCalibrationModelSync()
+          labResults.value = getLabResultsSync()
+        } else {
+          void load()
+        }
+      },
+      { immediate: true, flush: 'sync' },
+    )
+  }
+
+  function setSearch(q: string): void {
+    searchQuery.value = q
   }
 
   async function setModel(m: CalibrationModelType): Promise<void> {
-    await setCalibrationModel(m)
+    if (model.value === m) return
     model.value = m
+    await setCalibrationModel(m)
   }
 
   async function addLab(lab: LabResult): Promise<void> {
     await addLabResult(lab)
-    labResults.value = await getLabResults()
+  }
+
+  async function removeLabById(id: string): Promise<void> {
+    await removeLabResult(id)
   }
 
   async function clearLabs(): Promise<void> {
     await clearLabResults()
-    labResults.value = []
-  }
-
-  async function removeLab(index: number): Promise<void> {
-    const current = [...labResults.value]
-    current.splice(index, 1)
-    await clearLabResults()
-    for (const l of current) {
-      await addLabResult(l)
-    }
-    labResults.value = await getLabResults()
-  }
-
-  const labCount = computed(() => labResults.value.length)
-
-  if (!_loaded) {
-    load()
   }
 
   return {
-    model, labResults, loading, labCount,
-    load, setModel, addLab, clearLabs, removeLab,
+    model,
+    labResults,
+    filteredLabs,
+    searchQuery,
+    loading,
+    labCount,
+    load,
+    setSearch,
+    setModel,
+    addLab,
+    removeLabById,
+    clearLabs,
   }
 }
