@@ -29,23 +29,13 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install frontend dependencies
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          target: wasm32-unknown-unknown
+      - name: Run unit tests
+        run: pnpm test
 
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
-
-      - name: Build WASM
-        run: wasm-pack build --target web --out-dir ../public/wasm
-        working-directory: wasm-core
-
-      - name: Build Vite
+      - name: Type-check and build
         run: pnpm build
 
       - name: Setup Pages

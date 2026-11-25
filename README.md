@@ -1,137 +1,34 @@
-# 药历管理系统前端 (Mizauka)
+# The Valence Project · 药历与血药浓度工作台
 
-基于 Vue 3 + Material Design 3 的药历管理与浓度曲线追踪系统的前端。
+基于 **Vue 3 + TypeScript + CatsOnPlains 极简平面几何工作台 UI 框架** 的离线优先药历管理、药代动力学仿真、血检后验校准与 PWA 用药提醒系统。
 
-## 技术栈
+## 设计与技术栈
 
 | 类别 | 技术 |
 |------|------|
-| 框架 | Vue 3.5 (Composition API + `<script setup>`) |
-| 语言 | TypeScript 6.0 |
-| 构建 | Vite 8 |
-| UI | m3e (Material 3 Expressive) + mdui v2 |
-| 图标 | Material Symbols + Material Icons |
-| 路由 | Vue Router 5 (History 模式) |
-| 包管理 | pnpm |
+| 运行时依赖 | **仅 `vue` 3.5**（零第三方 UI 库、零外部图表库、零图标字体包） |
+| 设计体系 | CatsOnPlains Flat Geometric Design System：仅允许纯直角 (`0px`)、纯正圆 (`50%`)、纯胶囊 (`9999px`) 三种几何，零阴影，暖纸亮色 `#FAF7F2` / 深灰岩暗色 `#273033`，支持主橘 `#F87F04` / 辅青 `#20A4A4` 一键对调与圆形水波纹 View Transition |
+| 图表引擎 | 自研平面几何 SVG 交互图表 ([ValenceChart.vue](src/components/chart/ValenceChart.vue))：支持无损波峰/波谷像素桶抽稀、实时十字准星顶部遥测条、68%/95% 置信区间带、血检实测散点、给药时刻刻度、极简总览时间轴拖拽缩放、滚轮/双指缩放与 CSV/JSON/TXT 导出 |
+| 药代动力学引擎 | 纯 TypeScript 核心 ([src/engine/](src/engine/))：一室 Bateman、二室精确特征根、三室双相储库级联（含全部 L'Hôpital 重根极限）、分途径 PK 参数、比率插值 & OU-Kalman + RTS 反向平滑器；以给药事件为外层循环并按消除视界截断（1,600+ 条跨年记录 < 100ms）；内建非安全上下文 `generateUUID()` 降级兼容 |
+| PWA 与提醒 | 支持清单安装、Service Worker 离线 App-Shell 缓存、周期用药方案定时通知推送，点击通知可直达套用方案记录用药 |
+| 持久化与备份 | OPFS（串行队列防并发锁）+ 桌面端本地目录同步 (File System Access API) + JSON 全量备份导入导出 + 设置内二次确认清空全部用药记录 |
+| 测试与构建 | Vitest + Vite 8 + `vue-tsc` |
 
-## 项目结构
+## 三档响应式交互
 
-```
-src/
-├── main.ts                    # 入口：挂载 Vue、注册 mdui/m3e、SPA 回退恢复
-├── App.vue                    # 根布局：m3e-theme + mdui-layout + navrail + drawer
-├── style.css                  # 全局样式：字体、主题动画、圆形揭幕
-├── router/
-│   └── index.ts               # 路由定义（含 GitHub Pages base 适配）
-├── composables/               # 通用逻辑
-│   ├── useTheme.ts            # 主题管理（明暗/种子色/双套令牌预缓存）
-│   ├── useSettings.ts         # 持久化设置（localStorage）
-│   ├── useBreakpoint.ts       # 响应式断点（phone < 640, tablet < 1200, desktop ≥ 1200）
-│   ├── useLitProps.ts         # v-lit 指令（Vue → Lit 属性桥接）
-│   ├── useNavRailMode.ts      # 导航栏扩展/折叠状态
-│   ├── useSplitPane.ts        # 分栏面板配置生成
-│   ├── useParentWidth.ts      # ResizeObserver 宽度追踪
-│   └── routes.ts              # 共享路由元数据（图标、标题）
-├── pages/                     # 页面组件
-│   ├── homePage.vue           # 首页：浓度曲线 + 用药记录
-│   ├── historyPage.vue        # 药历核对：记录列表 + 曲线校准 + 用药方案（移动端 tabs）
-│   ├── libPage.vue            # 物质列表：药物树 + 编辑器
-│   ├── planPage.vue           # 用药方案：方案列表 + 编辑器
-│   ├── addPage.vue            # 添加记录
-│   └── settingsPage.vue       # 设置：主题 / 动画性能
-└── compose/                   # 可复用组件
-    ├── app/                   # 全局布局组件
-    │   ├── navrail.vue        # 左侧导航栏（桌面/平板）
-    │   ├── topappbar.vue      # 顶部应用栏
-    │   └── bottombar.vue      # 底部导航栏（手机）
-    ├── history.vue            # 用药记录列表
-    ├── calibration.vue        # 曲线校准面板
-    ├── chart.vue / charttitle.vue  # 浓度曲线图
-    ├── drugTree.vue / drugEditor.vue  # 物质树 / 编辑器
-    └── ...
-```
+- **桌面端 (`> 1080px`)**：VS Code 风格三栏可拖拽工作台（`TitleBar` + `ActivityBar` + 可拖拽左右 `Sash` 分栏 + 中央多标签工作区 `TabBar` + WinUI 悬浮滚动条 + 底部 `StatusBar`，支持 `Ctrl+B` / `Ctrl+Shift+B` 快捷键）。
+- **小平板 / 折叠屏 (`641px – 1080px`)**：同层级 `1-2` / `2-3` 互斥双栏分屏，默认 **4/6 分**（侧栏 40% / 中心工作区 60%），切换左右栏时共享镜像比例，支持拖拽分割把手调节与双击重置。
+- **移动端 (`≤ 640px`)**：
+  - **全局手势挤压侧边栏**（对齐 CatsOnPlains 布局与连续 `rAF` 贝塞尔补间动画）：左侧 `ActivityBar` + 物质库 / 设置，全屏任意位置（自动屏蔽图表交互区、底部 Dock、弹出 Sheet 与表单输入）右滑 1:1 跟手挤压展开，底部集成 `env(safe-area-inset-bottom)` Safe Area 适配；
+  - **悬浮定宽 3 项动画 Dock**：底部居中悬浮 `246px` 固定宽度胶囊（`曲线` / `记录` / `校准`），带方向性平移动画；
+  - **下拉关闭底部 Action Sheet**：记录用药（支持快捷套用用药计划的剂量与给药途径，保留当前时间）、编辑用药、录入/编辑血检、方案编辑器与自定义物质均以纯几何底部 Sheet 弹出。
 
-## 页面路由
-
-| 路径 | 名称 | 标题 | 图标 |
-|------|------|------|------|
-| `/` | home | 浓度曲线 | dataset |
-| `/history` | history | 药历核对 | watch_later |
-| `/library` | library | 物质列表 | medication |
-| `/plan` | plan | 用药方案 | clinical_notes |
-| `/add` | add | 添加记录 | add |
-| `/settings` | settings | 设置 | settings |
-
-> `add`、`settings`、`plan` 不在底部/侧边导航栏中显示，通过 FAB 和设置按钮访问。
-
-## 响应式布局
-
-| 断点 | 宽度 | 布局 |
-|------|------|------|
-| Phone | < 640px | 顶部栏 + 底部导航 + 移动端 tabs/FAB |
-| Tablet | 640–1200px | 侧边导航栏 + 分栏面板 |
-| Desktop | ≥ 1200px | 侧边导航栏（可展开）+ 分栏面板 + 右侧设置抽屉 |
-
-## 主题系统
-
-- **明暗模式**：浅色 / 深色 / 跟随系统
-- **主题色**：6 种预设 + 自定义取色器
-- **双套令牌预缓存**：light / dark 两套 mdui 颜色令牌分别抓取并缓存到 `:root`，切换模式时不执行 JS 重计算
-- **圆形揭幕动画**：基于 View Transitions API 的 clip-path 圆形展开
-- **持久化**：主题设置保存到 localStorage
-
-## 开发
+## 开发与验证
 
 ```bash
-# 安装依赖
 pnpm install
-
-# 启动开发服务器
-pnpm dev
-
-# 类型检查
-pnpm type-check
-
-# 生产构建
-pnpm build
-
-# 预览生产构建
-pnpm preview
-```
-
-### 环境要求
-
-- Node.js ≥ 20.19 或 ≥ 22.12
-- pnpm（推荐通过 `corepack enable` 启用）
-
-## 部署
-
-项目通过 GitHub Actions 自动部署到 GitHub Pages：
-
-1. 推送代码到 `main` 分支
-2. GitHub Actions 自动执行构建并部署
-3. 在仓库 **Settings → Pages** 中选择 **GitHub Actions** 作为源
-
-### 自定义域名 / 不同仓库名
-
-若使用自定义域名或仓库名不是 `reValenceGUI`，需修改以下文件中的 base 路径：
-- `vite.config.ts` 的 `base` 选项
-- `src/router/index.ts` 的 `BASE` 常量
-- `public/404.html` 的 `location.replace` 目标
-
-## 许可证
-
-MIT
-
-
-### Compile and Hot-Reload for Development
-
-```sh
-pnpm dev
-```
-
-### Type-Check, Compile and Minify for Production
-
-```sh
-pnpm build
+pnpm dev          # 启动开发服务器
+pnpm test         # 运行药代动力学、校准与 1,600 条抗压基准测试
+pnpm type-check   # TypeScript 严格类型检查
+pnpm build        # 类型检查并构建生产产物
 ```
