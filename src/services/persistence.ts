@@ -1,77 +1,115 @@
 // ─── Persistence Layer ────────────────────────────────────────────
 // OPFS (Origin Private File System) + IndexedDB for directory handles.
-// Falls back to localStorage when OPFS is unavailable.
+// Automatically falls back to localStorage when OPFS is unavailable.
 
 const IDB_NAME = 'valence_handles'
 const IDB_STORE = 'handles'
 const IDB_KEY = 'externalDir'
 
+interface PermissionableHandle extends FileSystemDirectoryHandle {
+  queryPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
+  requestPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
+}
+
+interface WindowWithFS extends Window {
+  showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionableHandle>
+}
+
 function openIDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'))
+      return
+    }
     const req = indexedDB.open(IDB_NAME, 1)
     req.onupgradeneeded = () => {
-      req.result.createObjectStore(IDB_STORE)
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE)
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
 }
 
-async function idbPut(key: string, value: any): Promise<void> {
+async function idbPut(key: string, value: unknown): Promise<void> {
   const db = await openIDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite')
-    tx.objectStore(IDB_STORE).put(value, key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite')
+      tx.objectStore(IDB_STORE).put(value, key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
 }
 
-async function idbGet(key: string): Promise<any> {
+async function idbGet<T = unknown>(key: string): Promise<T | undefined> {
   const db = await openIDB()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readonly')
-    const req = tx.objectStore(IDB_STORE).get(key)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
+  try {
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly')
+      const req = tx.objectStore(IDB_STORE).get(key)
+      req.onsuccess = () => resolve(req.result as T | undefined)
+      req.onerror = () => reject(req.error)
+    })
+  } finally {
+    db.close()
+  }
 }
 
 // ─── OPFS ─────────────────────────────────────────────────────────
+
 let _opfsRoot: FileSystemDirectoryHandle | null = null
+let _opfsUnavailable = false
 
 async function getOPFS(): Promise<FileSystemDirectoryHandle | null> {
   if (_opfsRoot) return _opfsRoot
-  if (typeof navigator === 'undefined' || !navigator.storage) return null
+  if (_opfsUnavailable) return null
+  if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
+    _opfsUnavailable = true
+    return null
+  }
   try {
     const root = await navigator.storage.getDirectory()
     _opfsRoot = await root.getDirectoryHandle('valence', { create: true })
-    console.log('[persistence] OPFS ready at /valence/')
     return _opfsRoot
-  } catch (e) {
-    console.error('[persistence] OPFS init failed:', e)
+  } catch {
+    _opfsUnavailable = true
     return null
   }
 }
 
 export function writeFallback(key: string, value: string): void {
-  try { localStorage.setItem('valence_' + key, value) } catch { /* ignore */ }
+  try {
+    localStorage.setItem('valence_' + key, value)
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function readFallback(key: string): string | null {
-  try { return localStorage.getItem('valence_' + key) } catch { return null }
+  try {
+    return localStorage.getItem('valence_' + key)
+  } catch {
+    return null
+  }
 }
 
 export async function opfsWrite(fileName: string, content: string): Promise<void> {
   const dir = await getOPFS()
-  if (!dir) { writeFallback(fileName, content); return }
+  if (!dir) {
+    writeFallback(fileName, content)
+    return
+  }
   try {
     const handle = await dir.getFileHandle(fileName, { create: true })
     const writable = await handle.createWritable()
     await writable.write(content)
     await writable.close()
-  } catch (e) {
-    console.error(`[persistence] OPFS write ${fileName} failed:`, e)
+  } catch {
     writeFallback(fileName, content)
   }
 }
@@ -89,20 +127,23 @@ export async function opfsRead(fileName: string): Promise<string | null> {
 }
 
 // ─── External Directory (File System Access API) ──────────────────
-let _externalDirHandle: FileSystemDirectoryHandle | null = null
+
+let _externalDirHandle: PermissionableHandle | null = null
+
+export function supportsFileSystemAccess(): boolean {
+  return typeof window !== 'undefined' && 'showDirectoryPicker' in window
+}
 
 export async function restoreExternalDir(): Promise<void> {
   try {
-    const handle = await idbGet(IDB_KEY)
-    if (!handle) return
-
-    const perm = await (handle as any).queryPermission({ mode: 'readwrite' })
+    const handle = await idbGet<PermissionableHandle>(IDB_KEY)
+    if (!handle?.queryPermission) return
+    const perm = await handle.queryPermission({ mode: 'readwrite' })
     if (perm === 'granted') {
       _externalDirHandle = handle
-      console.log('[persistence] restored external dir:', handle.name)
     }
-  } catch (e) {
-    console.warn('[persistence] failed to restore external dir handle:', e)
+  } catch {
+    // Ignore restore failure
   }
 }
 
@@ -113,17 +154,18 @@ export function getExternalDirHandle(): FileSystemDirectoryHandle | null {
 export async function getExternalDirName(): Promise<string | null> {
   if (_externalDirHandle) return _externalDirHandle.name
   try {
-    const handle = await idbGet(IDB_KEY)
-    if (handle) return handle.name
-  } catch { /* ignore */ }
-  return null
+    const handle = await idbGet<PermissionableHandle>(IDB_KEY)
+    return handle?.name ?? null
+  } catch {
+    return null
+  }
 }
 
 export async function checkExternalDirPermission(): Promise<boolean> {
   try {
-    const handle = _externalDirHandle || await idbGet(IDB_KEY)
-    if (!handle) return false
-    const perm = await (handle as any).queryPermission({ mode: 'readwrite' })
+    const handle = _externalDirHandle ?? (await idbGet<PermissionableHandle>(IDB_KEY))
+    if (!handle?.queryPermission) return false
+    const perm = await handle.queryPermission({ mode: 'readwrite' })
     return perm === 'granted'
   } catch {
     return false
@@ -132,9 +174,9 @@ export async function checkExternalDirPermission(): Promise<boolean> {
 
 export async function requestExternalDirPermission(): Promise<boolean> {
   try {
-    const handle = await idbGet(IDB_KEY)
-    if (!handle) return false
-    const perm = await (handle as any).requestPermission({ mode: 'readwrite' })
+    const handle = await idbGet<PermissionableHandle>(IDB_KEY)
+    if (!handle?.requestPermission) return false
+    const perm = await handle.requestPermission({ mode: 'readwrite' })
     if (perm === 'granted') {
       _externalDirHandle = handle
       return true
@@ -146,27 +188,28 @@ export async function requestExternalDirPermission(): Promise<boolean> {
 }
 
 export async function pickDataDirectory(): Promise<string> {
-  if (!('showDirectoryPicker' in window)) {
-    throw new Error('File System Access API not supported')
+  const win = window as WindowWithFS
+  if (!win.showDirectoryPicker) {
+    throw new Error('当前浏览器不支持本地文件夹同步（File System Access API）')
   }
-
-  _externalDirHandle = await (window as any).showDirectoryPicker({ mode: 'readwrite' })
-  await idbPut(IDB_KEY, _externalDirHandle)
-  console.log('[persistence] picked external dir:', _externalDirHandle!.name)
-  return _externalDirHandle!.name
+  const handle = await win.showDirectoryPicker({ mode: 'readwrite' })
+  _externalDirHandle = handle
+  await idbPut(IDB_KEY, handle)
+  return handle.name
 }
 
-async function readExternalFile(fileName: string): Promise<string | null> {
-  if (!_externalDirHandle) return null
+export async function readExternalFile(fileName: string): Promise<string | null> {
+  if (!_externalDirHandle?.queryPermission) return null
   try {
-    const handle = _externalDirHandle as any
-    const perm = await handle.queryPermission({ mode: 'readwrite' })
+    const perm = await _externalDirHandle.queryPermission({ mode: 'readwrite' })
     if (perm !== 'granted') return null
 
-    let dirHandle = _externalDirHandle
+    let dirHandle: FileSystemDirectoryHandle = _externalDirHandle
     try {
       dirHandle = await _externalDirHandle.getDirectoryHandle('data')
-    } catch { /* no data subdir, use root */ }
+    } catch {
+      // No data subdir, fall back to root
+    }
 
     const fileHandle = await dirHandle.getFileHandle(fileName)
     const file = await fileHandle.getFile()
@@ -177,16 +220,17 @@ async function readExternalFile(fileName: string): Promise<string | null> {
 }
 
 export async function writeExternalFile(fileName: string, content: string): Promise<void> {
-  if (!_externalDirHandle) return
+  if (!_externalDirHandle?.queryPermission) return
   try {
-    const handle = _externalDirHandle as any
-    const perm = await handle.queryPermission({ mode: 'readwrite' })
+    const perm = await _externalDirHandle.queryPermission({ mode: 'readwrite' })
     if (perm !== 'granted') return
 
-    let dataDir = _externalDirHandle
+    let dataDir: FileSystemDirectoryHandle = _externalDirHandle
     try {
       dataDir = await _externalDirHandle.getDirectoryHandle('data', { create: true })
-    } catch { /* use root */ }
+    } catch {
+      // Fall back to root
+    }
 
     const fh = await dataDir.getFileHandle(fileName, { create: true })
     const w = await fh.createWritable()
@@ -196,5 +240,3 @@ export async function writeExternalFile(fileName: string, content: string): Prom
     console.warn('[persistence] external write failed:', e)
   }
 }
-
-export { readExternalFile }

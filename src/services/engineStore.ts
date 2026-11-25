@@ -1,241 +1,211 @@
 // ─── Engine Store ─────────────────────────────────────────────────
-// Central service managing the ValenceEngine WASM instance.
-// Handles: initialization, drug/dose CRUD, persistence, calibration, import/export.
+// Central reactive service wrapping the pure TypeScript ValenceEngine.
+// Handles: preset drug loading, drug/dose/calibration/plan CRUD, OPFS + external sync.
 
-import { getEngine as loadWasm } from './wasmLoader'
+import { ref, readonly } from 'vue'
 import {
-  opfsWrite, opfsRead,
-  restoreExternalDir, getExternalDirHandle,
-  readExternalFile, writeExternalFile,
-  pickDataDirectory, readFallback, writeFallback,
+  ValenceEngine,
+  generateUUID,
+  mgToDoseUnit,
+  type CalibrationBand,
+  type CalibrationModelType,
+  type DisplayDose,
+  type DoseEvent,
+  type DoseInput,
+  type DrugRecord,
+  type ExportPayload,
+  type LabResult,
+  type Plan,
+  type RawDrugRecord,
+  type SimulationOutput,
+} from '../engine'
+import {
+  getExternalDirHandle,
+  opfsRead,
+  opfsWrite,
+  readExternalFile,
+  readFallback,
+  restoreExternalDir,
+  writeExternalFile,
 } from './persistence'
-import type {
-  DrugRecord, DoseRecord, DisplayDose,
-  SimulationOutput, CalibrationBand,
-  LabResult, DoseInput, DoseEvent, ExportPayload, RawDrugRecord,
-} from './types'
 
-// ─── Module State ─────────────────────────────────────────────────
-let _engine: any = null
-let _initPromise: Promise<any> | null = null
+const _engine = new ValenceEngine()
+let _initialized = false
+let _initPromise: Promise<ValenceEngine> | null = null
+let _persistChain: Promise<void> = Promise.resolve()
 
-// Cache for drug metadata (dose_unit, routes) from preset JSON
-const _drugMetaCache: Record<string, { dose_unit: string; routes: Array<{ route: string; unit: string }> }> = {}
+/** Incremented on every data mutation so views/charts stay reactively synced. */
+const _revision = ref(0)
+export const engineRevision = readonly(_revision)
 
-// ─── Helpers ──────────────────────────────────────────────────────
+function bumpRevision(): void {
+  _revision.value += 1
+}
 
 /**
- * Get the server URL for a public/ asset.
- * Uses Vite's BASE_URL (empty in dev, '/reValenceGUI/' in prod).
+ * Serializes OPFS / File System Access writes so rapid edits never collide on
+ * Chromium's `createWritable()` lock and never block synchronous UI updates.
  */
-function assetUrl(path: string): string {
-  const base = (import.meta as any).env?.BASE_URL
-  // In dev: BASE_URL is '/' or undefined → files at root
-  // In prod: BASE_URL is '/reValenceGUI/' → files under that path
-  if (!base || base === '/') {
-    return window.location.origin + '/' + path
-  }
-  return window.location.origin + base + path
-}
-
-function jsonDrugToRecord(d: RawDrugRecord): any {
-  const p = d.parameters || {}
-  const routes = (d.routes || [{ route: 'oral', unit: d.dose_unit || 'mg' }]).map(r => ({
-    route: r.route || 'oral',
-    unit: r.unit || d.dose_unit || 'mg',
-  }))
-  return {
-    drug_id: d.drug_id || '',
-    name: d.name || '',
-    model_type: d.model_type || 'one_compartment',
-    group_id: d.group_id || '',
-    dose_unit: d.dose_unit || 'mg',
-    routes,
-    display_unit: d.display_unit || '',
-    molecular_weight: d.molecular_weight || 0,
-    depot_model: d.depot_model || false,
-    parameters: { ...p },
-  }
-}
-
-function resolveDrugId(engine: any, ev: any): string | null {
-  if (ev.extras?.drug_id) return ev.extras.drug_id
-
-  const ester = ev.ester
-  if (!ester) return null
-
-  const allDrugs = JSON.parse(JSON.stringify(engine.getAllDrugs()))
-  const byId = allDrugs.find((d: any) => d.drug_id === ester)
-  if (byId) return ester
-
-  const byName = allDrugs.find((d: any) => d.name === ester)
-  if (byName) return byName.drug_id
-
-  console.warn(`[engineStore] cannot resolve drug: "${ester}", skipping`)
-  return null
+function enqueuePersist(task: () => Promise<void>): Promise<void> {
+  const next = _persistChain.then(task, task).catch(err => {
+    console.warn('[engineStore] persistence failed:', err)
+  })
+  _persistChain = next
+  return next
 }
 
 // ─── Initialization ───────────────────────────────────────────────
 
-export async function getEngine(): Promise<any> {
-  if (_engine) return _engine
+export async function getEngine(): Promise<ValenceEngine> {
+  if (_initialized) return _engine
   if (!_initPromise) {
-    _initPromise = initEngine()
+    _initPromise = initEngine().catch(err => {
+      _initPromise = null
+      throw err
+    })
   }
-  await _initPromise
-  return _engine
+  return _initPromise
 }
 
-async function initEngine(): Promise<any> {
-  const engine = await loadWasm()
-  _engine = engine
-  console.log('[engineStore] ValenceEngine initialized')
+export function isEngineReady(): boolean {
+  return _initialized
+}
 
-  // Restore previously selected external directory
+export async function waitForEngine(): Promise<ValenceEngine> {
+  return getEngine()
+}
+
+async function initEngine(): Promise<ValenceEngine> {
   await restoreExternalDir()
 
-  // Load user data (weight, calibration) from OPFS
-  await loadUserDataFromOPFS(engine)
+  // Load preset datasets dynamically so Vite code-splits them cleanly
+  const [hrtModule, journalModule] = await Promise.all([
+    import('../data/hrtDrugs.json'),
+    import('../data/journalDrugs.json'),
+  ])
+  const hrt = hrtModule.default as unknown as RawDrugRecord[]
+  const journal = journalModule.default as unknown as RawDrugRecord[]
+  _engine.registerDrugs([...hrt, ...journal])
 
-  // Migrate old separate weight storage
+  // Load user settings (weight + calibration)
+  await loadUserDataFromOPFS()
+
+  // Legacy migration for old localStorage weight key
   const savedWeightRaw = readFallback('weight')
   if (savedWeightRaw) {
     const w = parseFloat(savedWeightRaw)
-    if (!isNaN(w) && w > 0 && engine.getWeight() === 60) {
-      engine.setWeight(w)
-      await saveUserData(engine)
+    if (Number.isFinite(w) && w > 0 && _engine.getWeight() === 60) {
+      _engine.setWeight(w)
+      await saveUserData()
       try { localStorage.removeItem('valence_weight') } catch { /* ignore */ }
     }
   }
 
-  // Load preset drugs
-  await loadPresetDrugs(engine)
-
-  // Load external or OPFS data
+  // Load from external dir if authorized, otherwise OPFS
   const externalLoaded = getExternalDirHandle()
-    ? await loadFromExternalDir(engine)
+    ? await loadFromExternalDir()
     : false
 
   if (!externalLoaded) {
-    await loadCustomDrugsFromOPFS(engine)
-    await loadDosesFromOPFS(engine)
+    await loadCustomDrugsFromOPFS()
+    await loadDosesFromOPFS()
   }
 
   if (getExternalDirHandle()) {
-    await saveAll(engine)
+    await saveAll()
   }
 
-  return engine
+  _initialized = true
+  bumpRevision()
+  return _engine
 }
 
-// ─── Drug Presets ─────────────────────────────────────────────────
+// ─── Internal Loaders ─────────────────────────────────────────────
 
-async function loadPresetDrugs(engine: any): Promise<void> {
+async function loadUserDataFromOPFS(): Promise<void> {
+  const extRaw = getExternalDirHandle() ? await readExternalFile('user.json') : null
+  const raw = extRaw ?? (await opfsRead('user.json'))
+  if (!raw) return
   try {
-    const [hrtResp, journalResp] = await Promise.all([
-      fetch(assetUrl('data/hrt_drugs.json')),
-      fetch(assetUrl('data/journal_drugs.json')),
-    ])
-    const hrt = await hrtResp.json()
-    const journal = await journalResp.json()
-
-    const all = [...hrt, ...journal].map((d: RawDrugRecord) => {
-      _drugMetaCache[d.drug_id] = {
-        dose_unit: d.dose_unit || 'mg',
-        routes: d.routes || [{ route: 'oral', unit: d.dose_unit || 'mg' }],
-      }
-      return jsonDrugToRecord(d)
-    })
-    engine.registerDrugs(all)
-    console.log(`[engineStore] loaded ${all.length} preset drugs`)
+    _engine.loadUserData(raw)
   } catch (e) {
-    console.error('[engineStore] failed to load preset drugs:', e)
+    console.warn('[engineStore] failed to load user data:', e)
   }
 }
 
-// ─── OPFS Load / Save ─────────────────────────────────────────────
-
-async function loadCustomDrugsFromOPFS(engine: any): Promise<void> {
+async function loadCustomDrugsFromOPFS(): Promise<void> {
   const raw = await opfsRead('custom_drugs.json')
   if (!raw) return
   try {
     const drugs = JSON.parse(raw)
     if (Array.isArray(drugs)) {
-      for (const d of drugs) {
-        _drugMetaCache[d.drug_id] = {
-          dose_unit: d.dose_unit || 'mg',
-          routes: d.routes || [{ route: 'oral', unit: d.dose_unit || 'mg' }],
-        }
-        engine.registerDrug(jsonDrugToRecord(d))
-      }
-      console.log(`[engineStore] loaded ${drugs.length} custom drugs from OPFS`)
+      _engine.registerDrugs(drugs as RawDrugRecord[])
     }
   } catch (e) {
     console.warn('[engineStore] failed to parse custom_drugs:', e)
   }
 }
 
-async function loadDosesFromOPFS(engine: any): Promise<void> {
-  const raw = await opfsRead('doses.json')
-  if (!raw) return
+function ingestDosesJson(raw: string): void {
+  let data: Partial<ExportPayload>
+  try {
+    data = JSON.parse(raw) as Partial<ExportPayload>
+  } catch {
+    return
+  }
 
-  let data: any
-  try { data = JSON.parse(raw) } catch { return }
-
-  if (data.weight && !isNaN(data.weight) && data.weight > 0) {
-    engine.setWeight(data.weight)
+  if (typeof data.weight === 'number' && data.weight > 0) {
+    _engine.setWeight(data.weight)
   }
 
   if (!Array.isArray(data.events)) return
 
   for (const ev of data.events) {
-    const drugId = resolveDrugId(engine, ev)
+    const drugId = resolveEventDrugId(ev)
     if (!drugId) continue
-    engine.addDose({
-      dose_id: ev.id || crypto.randomUUID(),
+    _engine.addDose({
+      dose_id: ev.id || generateUUID(),
       drug_id: drugId,
-      dose_amount: ev.doseMG || 0,
-      timestamp: ev.timeH || 0,
+      dose_amount: Number(ev.doseMG) || 0,
+      timestamp: Number(ev.timeH) || 0,
       route: ev.route || 'oral',
+      input_unit: ev.extras?.input_unit,
     })
   }
-  console.log(`[engineStore] loaded ${data.events.length} doses from OPFS`)
 }
 
-async function loadUserDataFromOPFS(engine: any): Promise<void> {
-  const raw = await opfsRead('user.json')
-  if (!raw) return
-  try {
-    engine.loadUserData(raw)
-    console.log('[engineStore] loaded user data, weight:', engine.getWeight())
-  } catch (e) {
-    console.warn('[engineStore] failed to load user data:', e)
+function resolveEventDrugId(ev: DoseEvent): string | null {
+  if (ev.extras?.drug_id && _engine.getDrug(ev.extras.drug_id)) {
+    return ev.extras.drug_id
   }
+  if (ev.extras?.drug_id) {
+    // Preserve custom/unknown drug_id if referenced
+    return ev.extras.drug_id
+  }
+  if (ev.ester) {
+    return _engine.resolveDrugId(ev.ester)
+  }
+  return null
 }
 
-export async function saveUserData(engine?: any): Promise<void> {
-  if (!engine) engine = _engine
-  if (!engine) return
-  const json = engine.getUserData()
-  await opfsWrite('user.json', json)
+async function loadDosesFromOPFS(): Promise<void> {
+  const raw = await opfsRead('doses.json')
+  if (!raw) return
+  ingestDosesJson(raw)
 }
 
-// ─── External Dir Load / Sync ─────────────────────────────────────
-
-async function loadFromExternalDir(engine: any): Promise<boolean> {
-  const dosesRaw = await readExternalFile('doses.json')
-  const drugsRaw = await readExternalFile('custom_drugs.json')
-
+async function loadFromExternalDir(): Promise<boolean> {
+  const [dosesRaw, drugsRaw] = await Promise.all([
+    readExternalFile('doses.json'),
+    readExternalFile('custom_drugs.json'),
+  ])
   if (!dosesRaw && !drugsRaw) return false
 
   if (drugsRaw) {
     try {
       const drugs = JSON.parse(drugsRaw)
       if (Array.isArray(drugs)) {
-        for (const d of drugs) {
-          engine.registerDrug(jsonDrugToRecord(d))
-        }
-        console.log(`[engineStore] loaded ${drugs.length} custom drugs from external dir`)
+        _engine.registerDrugs(drugs as RawDrugRecord[])
       }
     } catch (e) {
       console.warn('[engineStore] failed to parse external custom_drugs:', e)
@@ -243,318 +213,392 @@ async function loadFromExternalDir(engine: any): Promise<boolean> {
   }
 
   if (dosesRaw) {
-    try {
-      const data = JSON.parse(dosesRaw)
-      if (data.weight && !isNaN(data.weight) && data.weight > 0) {
-        engine.setWeight(data.weight)
-      }
-      if (Array.isArray(data.events)) {
-        for (const ev of data.events) {
-          const drugId = resolveDrugId(engine, ev)
-          if (!drugId) continue
-          engine.addDose({
-            dose_id: ev.id || crypto.randomUUID(),
-            drug_id: drugId,
-            dose_amount: ev.doseMG || 0,
-            timestamp: ev.timeH || 0,
-            route: ev.route || 'oral',
-          })
-        }
-        console.log(`[engineStore] loaded ${data.events.length} doses from external dir`)
-      }
-    } catch (e) {
-      console.warn('[engineStore] failed to parse external doses:', e)
-    }
+    ingestDosesJson(dosesRaw)
   }
 
   return true
 }
 
-// ─── Save All ─────────────────────────────────────────────────────
+// ─── Persistence Savers ───────────────────────────────────────────
 
-export async function saveAll(engine?: any): Promise<void> {
-  if (!engine) engine = _engine
-  if (!engine) return
-
-  const rawDrugs = engine.getAllDrugs()
-  const allDrugs = JSON.parse(JSON.stringify(rawDrugs))
-  const customDrugs = allDrugs.filter((d: DrugRecord) =>
-    !d.drug_id.startsWith('hrt_') && !d.drug_id.startsWith('journal_')
-  )
-
-  const rawDoses = JSON.parse(JSON.stringify(engine.getAllDoses()))
-  const rawDrugList = JSON.parse(JSON.stringify(engine.getAllDrugs()))
-  const drugMap: Record<string, string> = {}
-  for (const d of rawDrugList) { drugMap[d.drug_id] = d.name }
-
-  const events: DoseEvent[] = rawDoses.map((d: DoseRecord) => ({
-    id: d.dose_id,
-    route: d.route || 'oral',
-    ester: drugMap[d.drug_id] || d.drug_id,
-    timeH: d.timestamp,
-    doseMG: d.dose_amount,
-    extras: { drug_id: d.drug_id },
-  }))
-
-  const payload: ExportPayload = {
-    meta: { version: 1, exportedAt: new Date().toISOString() },
-    weight: engine.getWeight(),
-    events,
-  }
-
-  await Promise.all([
-    opfsWrite('custom_drugs.json', JSON.stringify(customDrugs, null, 2)),
-    opfsWrite('doses.json', JSON.stringify(payload, null, 2)),
-    saveUserData(engine),
-  ])
-
+export async function saveUserData(): Promise<void> {
+  const json = _engine.serializeUserData()
+  await opfsWrite('user.json', json)
   if (getExternalDirHandle()) {
-    await syncToExternalDir(customDrugs, payload)
+    await writeExternalFile('user.json', json)
   }
 }
 
-async function syncToExternalDir(customDrugs: DrugRecord[], payload: ExportPayload): Promise<void> {
-  try {
-    await writeExternalFile('custom_drugs.json', JSON.stringify(customDrugs, null, 2))
-    await writeExternalFile('doses.json', JSON.stringify(payload, null, 2))
-    if (_engine) {
-      await writeExternalFile('user.json', _engine.getUserData())
+function buildDosesExportPayload(includeExtras = false, plans?: Plan[]): ExportPayload {
+  const allDrugs = _engine.getAllDrugs()
+  const drugNameMap = new Map<string, string>()
+  for (const d of allDrugs) drugNameMap.set(d.drug_id, d.name)
+
+  const events: DoseEvent[] = _engine.getAllDoses().map(d => ({
+    id: d.dose_id,
+    route: d.route || 'oral',
+    ester: drugNameMap.get(d.drug_id) ?? d.drug_id,
+    timeH: d.timestamp,
+    doseMG: d.dose_amount,
+    extras: {
+      drug_id: d.drug_id,
+      ...(d.input_unit ? { input_unit: d.input_unit } : {}),
+    },
+  }))
+
+  const payload: ExportPayload = {
+    meta: { version: 2, exportedAt: new Date().toISOString() },
+    weight: _engine.getWeight(),
+    events,
+  }
+
+  if (includeExtras) {
+    const customDrugs = allDrugs.filter(d => d.source === 'custom')
+    if (customDrugs.length > 0) payload.customDrugs = customDrugs
+    payload.calibration = {
+      model: _engine.getCalibrationModel(),
+      labResults: _engine.getLabResults(),
     }
-    console.log('[engineStore] synced to external dir')
-  } catch (e) {
-    console.warn('[engineStore] sync failed:', e)
+    if (plans && plans.length > 0) payload.plans = plans
+  }
+
+  return payload
+}
+
+export async function saveAll(): Promise<void> {
+  const customDrugs = _engine.getAllDrugs().filter(d => d.source === 'custom')
+  const dosesPayload = buildDosesExportPayload(false)
+  // Compact JSON for internal OPFS/localStorage persistence (much faster for 1,600+ records)
+  const customJson = JSON.stringify(customDrugs)
+  const dosesJson = JSON.stringify(dosesPayload)
+  const userJson = _engine.serializeUserData()
+
+  await Promise.all([
+    opfsWrite('custom_drugs.json', customJson),
+    opfsWrite('doses.json', dosesJson),
+    opfsWrite('user.json', userJson),
+  ])
+
+  if (getExternalDirHandle()) {
+    await Promise.all([
+      writeExternalFile('custom_drugs.json', customJson),
+      writeExternalFile('doses.json', dosesJson),
+      writeExternalFile('user.json', userJson),
+    ])
   }
 }
 
 // ─── Public API: Drugs ────────────────────────────────────────────
 
+export function getAllDrugsSync(): DrugRecord[] {
+  return _initialized ? _engine.getAllDrugs() : []
+}
+
 export async function getAllDrugsWithSource(): Promise<DrugRecord[]> {
-  const engine = await getEngine()
-  const raw = engine.getAllDrugs()
-  const all: DrugRecord[] = JSON.parse(JSON.stringify(raw))
-
-  for (const d of all) {
-    if (d.drug_id.startsWith('hrt_')) d.source = 'hrt'
-    else if (d.drug_id.startsWith('journal_')) d.source = 'journal'
-    else d.source = 'custom'
-    const meta = _drugMetaCache[d.drug_id]
-    d.dose_unit = meta?.dose_unit || 'mg'
-    d.routes = meta?.routes || [{ route: 'oral', unit: d.dose_unit }]
-    d.parameters = d.params || {}
-  }
-
-  return all
+  await getEngine()
+  return _engine.getAllDrugs()
 }
 
-export async function getCustomDrugs(): Promise<DrugRecord[]> {
-  const all = await getAllDrugsWithSource()
-  return all.filter(d => d.source === 'custom')
+export async function getDrugById(drugId: string): Promise<DrugRecord | undefined> {
+  await getEngine()
+  return _engine.getDrug(drugId)
 }
 
-export async function getPresetDrugs(source?: string): Promise<DrugRecord[]> {
-  const all = await getAllDrugsWithSource()
-  return source
-    ? all.filter(d => d.source === source)
-    : all.filter(d => d.source !== 'custom')
-}
-
-export async function addDrug(drugData: RawDrugRecord): Promise<void> {
-  const engine = await getEngine()
-  _drugMetaCache[drugData.drug_id] = {
-    dose_unit: drugData.dose_unit || 'mg',
-    routes: drugData.routes || [{ route: 'oral', unit: drugData.dose_unit || 'mg' }],
-  }
-  engine.registerDrug(jsonDrugToRecord(drugData))
-  await saveAll(engine)
+export async function addDrug(drugData: RawDrugRecord): Promise<DrugRecord> {
+  if (!_initialized) await getEngine()
+  const record = _engine.registerDrug(drugData)
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+  return record
 }
 
 export async function deleteDrug(drugId: string): Promise<void> {
-  const engine = await getEngine()
-  engine.removeDrug(drugId)
-  delete _drugMetaCache[drugId]
-  await saveAll(engine)
+  if (!_initialized) await getEngine()
+  _engine.removeDrug(drugId)
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
 }
 
 // ─── Public API: Doses ────────────────────────────────────────────
 
-export async function addDose(doseData: DoseInput): Promise<void> {
-  const engine = await getEngine()
-  engine.addDose({
-    dose_id: doseData.dose_id || crypto.randomUUID(),
-    drug_id: doseData.drug_id,
-    dose_amount: doseData.dose_amount || 0,
-    timestamp: doseData.timestamp,
-    route: doseData.route_of_administration || doseData.route || 'oral',
-  })
-  await saveAll(engine)
-}
-
-export async function removeDose(doseId: string): Promise<void> {
-  const engine = await getEngine()
-  engine.removeDose(doseId)
-  await saveAll(engine)
-}
-
-export async function getAllDoses(): Promise<DisplayDose[]> {
-  const engine = await getEngine()
-  const raw = engine.getAllDoses()
-  const doses: DoseRecord[] = JSON.parse(JSON.stringify(raw))
-
-  const rawDrugs = engine.getAllDrugs()
-  const drugMap: Record<string, string> = {}
-  for (const d of JSON.parse(JSON.stringify(rawDrugs))) {
-    drugMap[d.drug_id] = d.name
-  }
-
+function formatDisplayDoses(): DisplayDose[] {
+  const doses = _engine.getAllDoses()
   return doses.map(d => {
-    const meta = _drugMetaCache[d.drug_id]
-    const doseUnit = meta?.dose_unit || 'mg'
-    let displayAmount = d.dose_amount
-    let displayUnit = 'mg'
-    if (doseUnit === 'µg') { displayAmount = d.dose_amount * 1000; displayUnit = 'µg' }
-    else if (doseUnit === 'ng') { displayAmount = d.dose_amount * 1_000_000; displayUnit = 'ng' }
-    else if (doseUnit === 'pg') { displayAmount = d.dose_amount * 1_000_000_000; displayUnit = 'pg' }
-    else if (doseUnit === 'mL') { displayAmount = d.dose_amount; displayUnit = 'mL' }
+    const drug = _engine.getDrug(d.drug_id)
+    const matchedRoute = drug?.routes.find(r => r.route === d.route)
+    const displayUnit = d.input_unit || matchedRoute?.unit || drug?.dose_unit || 'mg'
+    const density = drug?.parameters.density_g_per_ml ?? 1.0
+    const displayAmount = mgToDoseUnit(d.dose_amount, displayUnit, density)
+
     return {
       dose_id: d.dose_id,
       drug_id: d.drug_id,
       dose_amount: d.dose_amount,
       display_amount: displayAmount,
       display_unit: displayUnit,
-      timestamp: d.timestamp * 3600, // hours → seconds
+      timestamp: d.timestamp * 3600, // hours -> seconds
+      time_h: d.timestamp,
       route_of_administration: d.route,
-      drugName: drugMap[d.drug_id] || d.drug_id,
+      drugName: drug?.name || d.drug_id,
     }
   })
 }
 
-// ─── Public API: Simulation ───────────────────────────────────────
-
-export async function runSimulation(): Promise<SimulationOutput[]> {
-  const engine = await getEngine()
-  const raw = engine.runSimulation()
-  return JSON.parse(JSON.stringify(raw))
+export function getAllDosesSync(): DisplayDose[] {
+  return _initialized ? formatDisplayDoses() : []
 }
 
-export async function applyCalibration(sim: SimulationOutput): Promise<SimulationOutput | null> {
-  const engine = await getEngine()
-  const raw = engine.applyCalibration(sim)
-  if (!raw) return null
-  return JSON.parse(JSON.stringify(raw))
+export async function addDose(doseData: DoseInput): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.addDose({
+    dose_id: doseData.dose_id || generateUUID(),
+    drug_id: doseData.drug_id,
+    dose_amount: doseData.dose_amount || 0,
+    timestamp: doseData.timestamp,
+    route: doseData.route_of_administration || doseData.route || 'oral',
+    input_unit: doseData.input_unit,
+  })
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+}
+
+export async function addDosesBatch(doseList: DoseInput[]): Promise<void> {
+  if (doseList.length === 0) return
+  if (!_initialized) await getEngine()
+  for (const doseData of doseList) {
+    _engine.addDose({
+      dose_id: doseData.dose_id || generateUUID(),
+      drug_id: doseData.drug_id,
+      dose_amount: doseData.dose_amount || 0,
+      timestamp: doseData.timestamp,
+      route: doseData.route_of_administration || doseData.route || 'oral',
+      input_unit: doseData.input_unit,
+    })
+  }
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+}
+
+export async function updateDose(doseData: DoseInput & { dose_id: string }): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.updateDose({
+    dose_id: doseData.dose_id,
+    drug_id: doseData.drug_id,
+    dose_amount: doseData.dose_amount || 0,
+    timestamp: doseData.timestamp,
+    route: doseData.route_of_administration || doseData.route || 'oral',
+    input_unit: doseData.input_unit,
+  })
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+}
+
+export async function removeDose(doseId: string): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.removeDose(doseId)
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+}
+
+export async function clearAllDoses(): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.clearDoses()
+  bumpRevision()
+  void enqueuePersist(() => saveAll())
+}
+
+export async function getAllDoses(): Promise<DisplayDose[]> {
+  if (!_initialized) await getEngine()
+  return formatDisplayDoses()
+}
+
+// ─── Public API: Simulation ───────────────────────────────────────
+
+export function runSimulationSync(): SimulationOutput[] {
+  return _initialized ? _engine.runSimulation() : []
+}
+
+export function getCalibrationBandSync(sim: SimulationOutput): CalibrationBand | null {
+  return _initialized ? _engine.getCalibrationBand(sim) : null
+}
+
+export async function runSimulation(): Promise<SimulationOutput[]> {
+  if (!_initialized) await getEngine()
+  return _engine.runSimulation()
 }
 
 export async function getCalibrationBand(sim: SimulationOutput): Promise<CalibrationBand | null> {
-  const engine = await getEngine()
-  const raw = engine.getCalibrationBand(sim)
-  if (!raw) return null
-  return JSON.parse(JSON.stringify(raw))
+  if (!_initialized) await getEngine()
+  return _engine.getCalibrationBand(sim)
 }
 
 // ─── Public API: Weight ───────────────────────────────────────────
 
+export function getWeightSync(): number {
+  return _initialized ? _engine.getWeight() : 60
+}
+
 export async function setWeight(kg: number): Promise<void> {
-  const engine = await getEngine()
-  engine.setWeight(kg)
-  await saveUserData(engine)
+  if (!_initialized) await getEngine()
+  _engine.setWeight(kg)
+  bumpRevision()
+  void enqueuePersist(() => saveUserData())
 }
 
 export async function getWeight(): Promise<number> {
-  const engine = await getEngine()
-  return engine.getWeight()
+  if (!_initialized) await getEngine()
+  return _engine.getWeight()
 }
 
-// ─── Public API: Calibration ─────────────────────────────────────
+// ─── Public API: Calibration ──────────────────────────────────────
 
-export async function getCalibrationModel(): Promise<string> {
-  const engine = await getEngine()
-  return engine.getCalibrationModel()
+export function getCalibrationModelSync(): CalibrationModelType {
+  return _initialized ? _engine.getCalibrationModel() : 'ratio'
 }
 
-export async function setCalibrationModel(model: string): Promise<void> {
-  const engine = await getEngine()
-  engine.setCalibrationModel(model)
-  await saveUserData(engine)
+export function getLabResultsSync(): LabResult[] {
+  return _initialized ? _engine.getLabResults() : []
+}
+
+export async function getCalibrationModel(): Promise<CalibrationModelType> {
+  if (!_initialized) await getEngine()
+  return _engine.getCalibrationModel()
+}
+
+export async function setCalibrationModel(model: CalibrationModelType): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.setCalibrationModel(model)
+  bumpRevision()
+  void enqueuePersist(() => saveUserData())
 }
 
 export async function addLabResult(lab: LabResult): Promise<void> {
-  const engine = await getEngine()
-  engine.addLabResult(lab)
-  await saveUserData(engine)
+  if (!_initialized) await getEngine()
+  _engine.addLabResult(lab)
+  bumpRevision()
+  void enqueuePersist(() => saveUserData())
+}
+
+export async function removeLabResult(id: string): Promise<void> {
+  if (!_initialized) await getEngine()
+  _engine.removeLabResult(id)
+  bumpRevision()
+  void enqueuePersist(() => saveUserData())
 }
 
 export async function clearLabResults(): Promise<void> {
-  const engine = await getEngine()
-  engine.clearLabResults()
-  await saveUserData(engine)
+  if (!_initialized) await getEngine()
+  _engine.clearLabResults()
+  bumpRevision()
+  void enqueuePersist(() => saveUserData())
 }
 
 export async function getLabResults(): Promise<LabResult[]> {
-  const engine = await getEngine()
-  return JSON.parse(JSON.stringify(engine.getLabResults()))
+  if (!_initialized) await getEngine()
+  return _engine.getLabResults()
 }
 
-export async function getLabResultCount(): Promise<number> {
-  const list = await getLabResults()
-  return list.length
+// ─── Public API: Plans Persistence ────────────────────────────────
+
+export async function loadPlansStorage(): Promise<Plan[]> {
+  const extRaw = getExternalDirHandle() ? await readExternalFile('plans.json') : null
+  const raw = extRaw ?? (await opfsRead('plans.json')) ?? readFallback('plans')
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as Plan[]) : []
+  } catch {
+    return []
+  }
+}
+
+export async function savePlansStorage(plans: Plan[]): Promise<void> {
+  const json = JSON.stringify(plans, null, 2)
+  await opfsWrite('plans.json', json)
+  if (getExternalDirHandle()) {
+    await writeExternalFile('plans.json', json)
+  }
 }
 
 // ─── Public API: Import / Export ──────────────────────────────────
 
 export async function exportAllData(): Promise<string> {
-  const engine = await getEngine()
-  const rawDoses: DoseRecord[] = JSON.parse(JSON.stringify(engine.getAllDoses()))
-  const rawDrugList: DrugRecord[] = JSON.parse(JSON.stringify(engine.getAllDrugs()))
-  const drugMap: Record<string, string> = {}
-  for (const d of rawDrugList) { drugMap[d.drug_id] = d.name }
-
-  const events: DoseEvent[] = rawDoses.map(d => ({
-    id: d.dose_id,
-    route: d.route || 'oral',
-    ester: drugMap[d.drug_id] || d.drug_id,
-    timeH: d.timestamp,
-    doseMG: d.dose_amount,
-    extras: { drug_id: d.drug_id },
-  }))
-
-  return JSON.stringify({
-    meta: { version: 1, exportedAt: new Date().toISOString() },
-    weight: engine.getWeight(),
-    events,
-  }, null, 2)
+  await getEngine()
+  const plans = await loadPlansStorage()
+  const payload = buildDosesExportPayload(true, plans)
+  return JSON.stringify(payload, null, 2)
 }
 
-export async function importAllData(jsonStr: string): Promise<void> {
-  const engine = await getEngine()
-  let data: any
-  try { data = JSON.parse(jsonStr) } catch { throw new Error('Invalid JSON') }
+export async function importAllData(jsonStr: string): Promise<{ doses: number; drugs: number; labs: number }> {
+  await getEngine()
+  let data: Partial<ExportPayload>
+  try {
+    data = JSON.parse(jsonStr) as Partial<ExportPayload>
+  } catch {
+    throw new Error('无效的 JSON 文件格式')
+  }
 
-  if (data.events && Array.isArray(data.events)) {
-    for (const ev of data.events) {
-      const drugId = resolveDrugId(engine, ev)
-      if (!drugId) continue
-      engine.addDose({
-        dose_id: ev.id || crypto.randomUUID(),
-        drug_id: drugId,
-        dose_amount: ev.doseMG || 0,
-        timestamp: ev.timeH || 0,
-        route: ev.route || 'oral',
-      })
+  let drugsImported = 0
+  if (Array.isArray(data.customDrugs)) {
+    for (const d of data.customDrugs) {
+      if (d?.drug_id && d?.name) {
+        _engine.registerDrug(d)
+        drugsImported++
+      }
     }
   }
 
-  if (data.weight && !isNaN(data.weight) && data.weight > 0) {
-    engine.setWeight(data.weight)
+  let dosesImported = 0
+  if (Array.isArray(data.events)) {
+    for (const ev of data.events) {
+      const drugId = resolveEventDrugId(ev)
+      if (!drugId) continue
+      _engine.addDose({
+        dose_id: ev.id || generateUUID(),
+        drug_id: drugId,
+        dose_amount: Number(ev.doseMG) || 0,
+        timestamp: Number(ev.timeH) || 0,
+        route: ev.route || 'oral',
+        input_unit: ev.extras?.input_unit,
+      })
+      dosesImported++
+    }
   }
 
-  await saveAll(engine)
-}
+  if (typeof data.weight === 'number' && data.weight > 0) {
+    _engine.setWeight(data.weight)
+  }
 
-// ─── Public API: Engine Ready ─────────────────────────────────────
+  let labsImported = 0
+  if (data.calibration) {
+    if (data.calibration.model === 'ou-kalman' || data.calibration.model === 'ratio') {
+      _engine.setCalibrationModel(data.calibration.model)
+    }
+    if (Array.isArray(data.calibration.labResults)) {
+      for (const lab of data.calibration.labResults) {
+        _engine.addLabResult({
+          id: lab.id || generateUUID(),
+          time_h: Number(lab.time_h) || 0,
+          conc_value: Number(lab.conc_value) || 0,
+          unit: lab.unit || 'pg/mL',
+          group_id: lab.group_id || '',
+        })
+        labsImported++
+      }
+    }
+  }
 
-export function isEngineReady(): boolean {
-  return _engine !== null
-}
+  if (Array.isArray(data.plans) && data.plans.length > 0) {
+    const existing = await loadPlansStorage()
+    const merged = new Map<string, Plan>()
+    for (const p of existing) merged.set(p.id, p)
+    for (const p of data.plans) {
+      if (p?.id) merged.set(p.id, p)
+    }
+    await savePlansStorage(Array.from(merged.values()))
+  }
 
-export async function waitForEngine(): Promise<any> {
-  return getEngine()
+  bumpRevision()
+  await saveAll()
+  return { doses: dosesImported, drugs: drugsImported, labs: labsImported }
 }

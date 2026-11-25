@@ -1,0 +1,183 @@
+[
+  {
+    "drug_id": "hrt_e2",
+    "name": "Estradiol",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "group_id": "E2",
+    "molecular_weight": 272.38,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "oral", "unit": "mg" },
+      { "route": "sublingual", "unit": "mg" },
+      { "route": "gel", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": 13.5,
+      "volume_of_distribution": 2.0,
+      "ka": 0.60,
+      "bioavailability": 0.0042,
+      "k_clear": 0.0513
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 13.5,
+        "ka": 0.60,
+        "bioavailability": 0.0042,
+        "k_clear": 0.0513
+      },
+      "sublingual": {
+        "half_life": 1.69,
+        "ka": 1.80,
+        "bioavailability": 0.085,
+        "k_clear": 0.41
+      },
+      "gel": {
+        "half_life": 20.0,
+        "ka": 0.18,
+        "bioavailability": 0.0055,
+        "k_clear": 0.0347
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_eb",
+    "name": "Estradiol Benzoate",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "group_id": "E2",
+    "molecular_weight": 376.50,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "injection", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 2.0,
+      "equivalence_factor": 0.7235,
+      "frac_fast": 0.90,
+      "k1_fast": 0.144,
+      "k1_slow": 0.114,
+      "hydrolysis_k2": 0.090,
+      "formation_frac": 0.1092,
+      "depot_clearance": 0.041,
+      "oral_ka": 0.50,
+      "oral_ke": 0.0513,
+      "oral_bioavailability": 0.0042
+    }
+  },
+  {
+    "drug_id": "hrt_ev",
+    "name": "Estradiol Valerate",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "group_id": "E2",
+    "molecular_weight": 356.50,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "injection", "unit": "mg" },
+      { "route": "oral", "unit": "mg" },
+      { "route": "sublingual", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 2.0,
+      "equivalence_factor": 0.7640,
+      "frac_fast": 0.40,
+      "k1_fast": 0.0216,
+      "k1_slow": 0.0138,
+      "hydrolysis_k2": 0.070,
+      "formation_frac": 0.0623,
+      "depot_clearance": 0.041,
+      "oral_ka": 0.50,
+      "oral_ke": 0.0513,
+      "oral_bioavailability": 0.0042
+    },
+    "route_params": {
+      "sublingual": {
+        "half_life": 1.69,
+        "ka": 1.50,
+        "bioavailability": 0.075,
+        "k_clear": 0.41
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_ec",
+    "name": "Estradiol Cypionate",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "group_id": "E2",
+    "molecular_weight": 396.58,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "injection", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 2.0,
+      "equivalence_factor": 0.6868,
+      "frac_fast": 0.2292,
+      "k1_fast": 0.005035,
+      "k1_slow": 0.004511,
+      "hydrolysis_k2": 0.045,
+      "formation_frac": 0.1173,
+      "depot_clearance": 0.041,
+      "oral_ka": 0.50,
+      "oral_ke": 0.0513,
+      "oral_bioavailability": 0.0042
+    }
+  },
+  {
+    "drug_id": "hrt_en",
+    "name": "Estradiol Enanthate",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "group_id": "E2",
+    "molecular_weight": 384.56,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "injection", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 2.0,
+      "equivalence_factor": 0.7083,
+      "frac_fast": 0.20,
+      "k1_fast": 0.0080,
+      "k1_slow": 0.0048,
+      "hydrolysis_k2": 0.018,
+      "formation_frac": 0.072,
+      "depot_clearance": 0.041,
+      "oral_ka": 0.50,
+      "oral_ke": 0.0513,
+      "oral_bioavailability": 0.0042
+    }
+  },
+  {
+    "drug_id": "hrt_cpa",
+    "name": "Cyproterone Acetate",
+    "model_type": "two_compartment",
+    "depot_model": false,
+    "group_id": "CPA",
+    "molecular_weight": 416.94,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      { "route": "oral", "unit": "mg" }
+    ],
+    "parameters": {
+      "half_life": 43.89,
+      "volume_of_distribution": 2.666,
+      "ka": 0.60,
+      "bioavailability": 0.88,
+      "k12": 0.14421,
+      "k21": 0.04
+    }
+  }
+]
