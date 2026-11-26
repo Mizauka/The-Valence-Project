@@ -1,12 +1,42 @@
-export type ModelType = 'one_compartment' | 'two_compartment' | 'multi_compartment'
+export type ModelType =
+  | 'one_compartment'
+  | 'two_compartment'
+  | 'multi_compartment'
+  | 'bi_exponential'
+  | 'zero_order_patch'
+  | 'widmark_bac'
+  | 'tracked_only'
 export type DrugSource = 'hrt' | 'journal' | 'custom'
 export type CalibrationModelType = 'ratio' | 'ou-kalman'
-export type MassConcentrationUnit = 'pg/mL' | 'ng/mL' | 'µg/mL' | 'mg/L'
+export type MassConcentrationUnit = 'pg/mL' | 'ng/mL' | 'ng/dL' | 'µg/mL' | 'mg/L' | 'mg/dL'
 export type ConcentrationUnit =
   | MassConcentrationUnit
+  | 'g/L'
+  | '% BAC'
   | 'pmol/L'
   | 'nmol/L'
   | 'µmol/L'
+
+export type SublingualTier = 'quick' | 'casual' | 'standard' | 'strict'
+export type GelSite = 'arm' | 'thigh' | 'scrotal'
+
+export interface DoseExtras {
+  sublingual_tier?: SublingualTier
+  sublingual_hold_min?: number
+  sublingual_theta?: number
+  gel_site?: GelSite
+  release_rate_ug_day?: number
+  patch_wear_h?: number
+}
+
+export interface DurationPhase {
+  onset_h?: number
+  comeup_h?: number
+  peak_h?: number
+  offset_h?: number
+  after_h?: number
+  total_h?: number
+}
 
 export interface RouteInfo {
   route: string
@@ -16,6 +46,9 @@ export interface RouteInfo {
 export interface RawDrugRecord {
   drug_id: string
   name: string
+  zh_name?: string
+  aliases?: string[]
+  category?: string
   model_type?: string
   group_id?: string
   dose_unit?: string
@@ -23,13 +56,20 @@ export interface RawDrugRecord {
   display_unit?: string
   molecular_weight?: number
   depot_model?: boolean
+  allometric_weight?: boolean
+  tracked_only?: boolean
+  estimated_pk?: boolean
   parameters?: Record<string, number>
   route_params?: Record<string, Record<string, number>>
+  duration_phases?: Record<string, DurationPhase>
 }
 
 export interface DrugRecord {
   drug_id: string
   name: string
+  zh_name?: string
+  aliases?: string[]
+  category?: string
   model_type: ModelType
   group_id: string
   dose_unit: string
@@ -37,8 +77,12 @@ export interface DrugRecord {
   display_unit: string
   molecular_weight: number
   depot_model: boolean
+  allometric_weight?: boolean
+  tracked_only?: boolean
+  estimated_pk?: boolean
   parameters: Record<string, number>
   route_params?: Record<string, Record<string, number>>
+  duration_phases?: Record<string, DurationPhase>
   source: DrugSource
 }
 
@@ -52,6 +96,8 @@ export interface DoseRecord {
   route: string
   /** Original input unit for exact round-trip display */
   input_unit?: string
+  /** Optional route-specific modifiers (sublingual hold, gel site, patch rate/wear) */
+  extras?: DoseExtras
 }
 
 export interface DoseInput {
@@ -63,6 +109,7 @@ export interface DoseInput {
   route?: string
   route_of_administration?: string
   input_unit?: string
+  extras?: DoseExtras
 }
 
 export interface DisplayDose {
@@ -77,6 +124,7 @@ export interface DisplayDose {
   time_h: number
   route_of_administration: string
   drugName: string
+  extras?: DoseExtras
 }
 
 export interface SimulationOutput {
@@ -111,9 +159,15 @@ export interface DoseEvent {
   ester: string
   timeH: number
   doseMG: number
-  extras?: {
+  extras?: DoseExtras & {
     drug_id?: string
     input_unit?: string
+    /** Legacy / hrt.mahiro.uk camelCase extras accepted on import */
+    sublingualTier?: number | SublingualTier
+    sublingualTheta?: number
+    gelSite?: number | GelSite
+    releaseRateUGPerDay?: number
+    patchWearH?: number
   }
 }
 

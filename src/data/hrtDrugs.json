@@ -2,182 +2,1049 @@
   {
     "drug_id": "hrt_e2",
     "name": "Estradiol",
+    "zh_name": "雌二醇",
+    "aliases": [
+      "17β-Estradiol",
+      "Estrofem",
+      "Progynon",
+      "Oestrogel",
+      "补佳乐原型",
+      "E2"
+    ],
+    "category": "Endocrine",
     "model_type": "one_compartment",
     "depot_model": false,
+    "allometric_weight": true,
     "group_id": "E2",
     "molecular_weight": 272.38,
     "display_unit": "pg/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "oral", "unit": "mg" },
-      { "route": "sublingual", "unit": "mg" },
-      { "route": "gel", "unit": "mg" }
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      },
+      {
+        "route": "gel",
+        "unit": "mg"
+      },
+      {
+        "route": "patchApply",
+        "unit": "µg/d"
+      },
+      {
+        "route": "patchRemove",
+        "unit": "mg"
+      },
+      {
+        "route": "transdermal",
+        "unit": "mg"
+      }
     ],
     "parameters": {
-      "half_life": 13.5,
-      "volume_of_distribution": 2.0,
-      "ka": 0.60,
-      "bioavailability": 0.0042,
-      "k_clear": 0.0513
+      "half_life": 1.6906,
+      "volume_of_distribution": 2,
+      "ka": 0.32,
+      "bioavailability": 0.03,
+      "k_clear": 0.41,
+      "oral_ka": 0.32,
+      "oral_k2": 0.048269,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
     },
     "route_params": {
-      "oral": {
-        "half_life": 13.5,
-        "ka": 0.60,
-        "bioavailability": 0.0042,
-        "k_clear": 0.0513
-      },
       "sublingual": {
-        "half_life": 1.69,
-        "ka": 1.80,
-        "bioavailability": 0.085,
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
         "k_clear": 0.41
       },
       "gel": {
-        "half_life": 20.0,
-        "ka": 0.18,
-        "bioavailability": 0.0055,
-        "k_clear": 0.0347
+        "ka": 0.0193,
+        "k_clear": 0.41,
+        "bioavailability": 0.05,
+        "gel_arm": 0.05,
+        "gel_thigh": 0.05,
+        "gel_scrotal": 0.25
+      },
+      "patchapply": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.0075,
+        "k_clear": 0.41,
+        "bioavailability": 1,
+        "default_wear_h": 84
+      },
+      "patchremove": {
+        "zero_order_patch": 1,
+        "k_clear": 0.41
+      },
+      "transdermal": {
+        "ka": 0.0193,
+        "k_clear": 0.41,
+        "bioavailability": 0.05
       }
     }
   },
   {
     "drug_id": "hrt_eb",
     "name": "Estradiol Benzoate",
+    "zh_name": "苯甲酸雌二醇",
+    "aliases": [
+      "EB",
+      "Progynon-B"
+    ],
+    "category": "Endocrine",
     "model_type": "multi_compartment",
     "depot_model": true,
+    "allometric_weight": true,
     "group_id": "E2",
-    "molecular_weight": 376.50,
+    "molecular_weight": 376.5,
     "display_unit": "pg/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "injection", "unit": "mg" }
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      }
     ],
     "parameters": {
       "half_life": -1,
-      "volume_of_distribution": 2.0,
+      "volume_of_distribution": 2,
       "equivalence_factor": 0.7235,
-      "frac_fast": 0.90,
+      "frac_fast": 0.9,
       "k1_fast": 0.144,
       "k1_slow": 0.114,
-      "hydrolysis_k2": 0.090,
+      "hydrolysis_k2": 0.09,
       "formation_frac": 0.1092,
       "depot_clearance": 0.041,
-      "oral_ka": 0.50,
-      "oral_ke": 0.0513,
-      "oral_bioavailability": 0.0042
+      "oral_ka": 0.32,
+      "oral_k2": 0.048269,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
+    },
+    "route_params": {
+      "sublingual": {
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0.09,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      }
     }
   },
   {
     "drug_id": "hrt_ev",
     "name": "Estradiol Valerate",
+    "zh_name": "戊酸雌二醇",
+    "aliases": [
+      "Progynova",
+      "Delestrogen",
+      "EV",
+      "补佳乐"
+    ],
+    "category": "Endocrine",
     "model_type": "multi_compartment",
     "depot_model": true,
+    "allometric_weight": true,
     "group_id": "E2",
-    "molecular_weight": 356.50,
+    "molecular_weight": 356.5,
     "display_unit": "pg/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "injection", "unit": "mg" },
-      { "route": "oral", "unit": "mg" },
-      { "route": "sublingual", "unit": "mg" }
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      }
     ],
     "parameters": {
       "half_life": -1,
-      "volume_of_distribution": 2.0,
-      "equivalence_factor": 0.7640,
-      "frac_fast": 0.40,
+      "volume_of_distribution": 2,
+      "equivalence_factor": 0.764,
+      "frac_fast": 0.4,
       "k1_fast": 0.0216,
       "k1_slow": 0.0138,
-      "hydrolysis_k2": 0.070,
+      "hydrolysis_k2": 0.07,
       "formation_frac": 0.0623,
       "depot_clearance": 0.041,
-      "oral_ka": 0.50,
-      "oral_ke": 0.0513,
-      "oral_bioavailability": 0.0042
+      "oral_ka": 0.05,
+      "oral_k2": 0,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
     },
     "route_params": {
       "sublingual": {
-        "half_life": 1.69,
-        "ka": 1.50,
-        "bioavailability": 0.075,
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0.07,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.05,
+        "oral_k2": 0,
+        "oral_bioavailability": 0.03,
         "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.05,
+        "oral_k2": 0,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.5,
+        "comeup_h": 2,
+        "peak_h": 4.5,
+        "offset_h": 11,
+        "total_h": 18
+      },
+      "sublingual": {
+        "onset_h": 0.375,
+        "comeup_h": 0.75,
+        "peak_h": 1.5,
+        "offset_h": 6,
+        "total_h": 9
       }
     }
   },
   {
     "drug_id": "hrt_ec",
     "name": "Estradiol Cypionate",
+    "zh_name": "环戊丙酸雌二醇",
+    "aliases": [
+      "Depo-Estradiol",
+      "EC"
+    ],
+    "category": "Endocrine",
     "model_type": "multi_compartment",
     "depot_model": true,
+    "allometric_weight": true,
     "group_id": "E2",
     "molecular_weight": 396.58,
     "display_unit": "pg/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "injection", "unit": "mg" }
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      }
     ],
     "parameters": {
       "half_life": -1,
-      "volume_of_distribution": 2.0,
+      "volume_of_distribution": 2,
       "equivalence_factor": 0.6868,
-      "frac_fast": 0.2292,
-      "k1_fast": 0.005035,
-      "k1_slow": 0.004511,
+      "frac_fast": 0.229164549,
+      "k1_fast": 0.005035046,
+      "k1_slow": 0.004510574,
       "hydrolysis_k2": 0.045,
       "formation_frac": 0.1173,
       "depot_clearance": 0.041,
-      "oral_ka": 0.50,
-      "oral_ke": 0.0513,
-      "oral_bioavailability": 0.0042
+      "oral_ka": 0.32,
+      "oral_k2": 0.048269,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
+    },
+    "route_params": {
+      "sublingual": {
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0.045,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      }
+    },
+    "duration_phases": {
+      "injection": {
+        "onset_h": 13,
+        "comeup_h": 30,
+        "peak_h": 48,
+        "offset_h": 120,
+        "total_h": 180
+      },
+      "sc": {
+        "onset_h": 13,
+        "comeup_h": 30,
+        "peak_h": 48,
+        "offset_h": 120,
+        "total_h": 180
+      }
     }
   },
   {
     "drug_id": "hrt_en",
     "name": "Estradiol Enanthate",
+    "zh_name": "庚酸雌二醇",
+    "aliases": [
+      "EEn",
+      "Perlutan",
+      "EN"
+    ],
+    "category": "Endocrine",
     "model_type": "multi_compartment",
     "depot_model": true,
+    "allometric_weight": true,
     "group_id": "E2",
     "molecular_weight": 384.56,
     "display_unit": "pg/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "injection", "unit": "mg" }
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      }
     ],
     "parameters": {
       "half_life": -1,
-      "volume_of_distribution": 2.0,
+      "volume_of_distribution": 2,
       "equivalence_factor": 0.7083,
-      "frac_fast": 0.20,
-      "k1_fast": 0.0080,
-      "k1_slow": 0.0048,
-      "hydrolysis_k2": 0.018,
-      "formation_frac": 0.072,
+      "frac_fast": 0.95,
+      "k1_fast": 0.005,
+      "k1_slow": 0.001,
+      "hydrolysis_k2": 0.015,
+      "formation_frac": 0.12,
       "depot_clearance": 0.041,
-      "oral_ka": 0.50,
-      "oral_ke": 0.0513,
-      "oral_bioavailability": 0.0042
+      "oral_ka": 0.32,
+      "oral_k2": 0.048269,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
+    },
+    "route_params": {
+      "sublingual": {
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0.015,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      }
+    },
+    "duration_phases": {
+      "injection": {
+        "onset_h": 18,
+        "comeup_h": 36,
+        "peak_h": 60,
+        "offset_h": 132,
+        "total_h": 204
+      },
+      "sc": {
+        "onset_h": 18,
+        "comeup_h": 36,
+        "peak_h": 60,
+        "offset_h": 132,
+        "total_h": 204
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_eu",
+    "name": "Estradiol Undecylate",
+    "zh_name": "十一酸雌二醇",
+    "aliases": [
+      "EU",
+      "Estradiol Undecylate"
+    ],
+    "category": "Endocrine",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "allometric_weight": true,
+    "group_id": "E2",
+    "molecular_weight": 440.66,
+    "display_unit": "pg/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 2,
+      "equivalence_factor": 0.6181,
+      "frac_fast": 0.08,
+      "k1_fast": 0.006,
+      "k1_slow": 0.0022,
+      "hydrolysis_k2": 0.012,
+      "formation_frac": 0.04,
+      "depot_clearance": 0.041,
+      "oral_ka": 0.32,
+      "oral_k2": 0.048269,
+      "oral_ke": 0.41,
+      "oral_bioavailability": 0.03
+    },
+    "route_params": {
+      "sublingual": {
+        "sublingual_dual": 1,
+        "sl_ka": 1.8,
+        "sl_k_elim": 1.2,
+        "hydrolysis_k2": 0.012,
+        "sl_theta_quick": 0.01,
+        "sl_theta_casual": 0.04,
+        "sl_theta_standard": 0.11,
+        "sl_theta_strict": 0.18,
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      },
+      "oral": {
+        "oral_ka": 0.32,
+        "oral_k2": 0.048269,
+        "oral_ke": 0.41,
+        "oral_bioavailability": 0.03,
+        "k_clear": 0.41
+      }
     }
   },
   {
     "drug_id": "hrt_cpa",
     "name": "Cyproterone Acetate",
-    "model_type": "two_compartment",
+    "zh_name": "醋酸环丙孕酮",
+    "aliases": [
+      "Androcur",
+      "Cyprostat",
+      "CPA",
+      "色普龙"
+    ],
+    "category": "Endocrine",
+    "model_type": "bi_exponential",
     "depot_model": false,
     "group_id": "CPA",
     "molecular_weight": 416.94,
     "display_unit": "ng/mL",
     "dose_unit": "mg",
     "routes": [
-      { "route": "oral", "unit": "mg" }
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
     ],
     "parameters": {
-      "half_life": 43.89,
-      "volume_of_distribution": 2.666,
-      "ka": 0.60,
+      "half_life": 43.9,
+      "volume_of_distribution": 14,
+      "ka": 0.5,
       "bioavailability": 0.88,
-      "k12": 0.14421,
-      "k21": 0.04
+      "alpha": 0.25,
+      "beta": 0.015789,
+      "w_fast": 5.2786,
+      "w_slow": 0.719235
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.5,
+        "comeup_h": 2,
+        "peak_h": 3.5,
+        "offset_h": 42,
+        "total_h": 36
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_bica",
+    "name": "Bicalutamide",
+    "zh_name": "比卡鲁胺",
+    "aliases": [
+      "Casodex",
+      "BICA",
+      "康士得"
+    ],
+    "category": "Endocrine",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "group_id": "BICA",
+    "molecular_weight": 430.37,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 139.2,
+      "volume_of_distribution": 2.295,
+      "ka": 0.102566,
+      "bioavailability": 1,
+      "k_clear": 0.00498
+    }
+  },
+  {
+    "drug_id": "hrt_t",
+    "name": "Testosterone",
+    "zh_name": "睾酮",
+    "aliases": [
+      "AndroGel",
+      "Testogel",
+      "Natesto",
+      "T"
+    ],
+    "category": "Endocrine",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "allometric_weight": true,
+    "group_id": "T",
+    "molecular_weight": 288.42,
+    "display_unit": "ng/dL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "gel",
+        "unit": "mg"
+      },
+      {
+        "route": "patchApply",
+        "unit": "µg/d"
+      },
+      {
+        "route": "patchRemove",
+        "unit": "mg"
+      },
+      {
+        "route": "nasal",
+        "unit": "mg"
+      },
+      {
+        "route": "pellet",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.3863,
+      "volume_of_distribution": 1,
+      "ka": 0.05,
+      "bioavailability": 0.1,
+      "k_clear": 0.5
+    },
+    "route_params": {
+      "gel": {
+        "ka": 0.05,
+        "k_clear": 0.5,
+        "bioavailability": 0.1,
+        "gel_arm": 0.1,
+        "gel_thigh": 0.1,
+        "gel_scrotal": 0.5
+      },
+      "patchapply": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.03,
+        "k_clear": 0.5,
+        "bioavailability": 1,
+        "default_wear_h": 24
+      },
+      "patchremove": {
+        "zero_order_patch": 1,
+        "k_clear": 0.5
+      },
+      "nasal": {
+        "ka": 2,
+        "bioavailability": 0.08,
+        "k_clear": 0.5
+      },
+      "pellet": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.001,
+        "k_clear": 0.5,
+        "bioavailability": 1,
+        "default_rate_mg_h": 0.05,
+        "default_wear_h": 2160
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_tc",
+    "name": "Testosterone Cypionate",
+    "zh_name": "环戊丙酸睾酮",
+    "aliases": [
+      "Depo-Testosterone",
+      "TC"
+    ],
+    "category": "Endocrine",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "allometric_weight": true,
+    "group_id": "T",
+    "molecular_weight": 412.6,
+    "display_unit": "ng/dL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "sc",
+        "unit": "mg"
+      },
+      {
+        "route": "pellet",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 1,
+      "equivalence_factor": 0.699,
+      "frac_fast": 0.35,
+      "k1_fast": 0.025,
+      "k1_slow": 0.005,
+      "hydrolysis_k2": 0.2,
+      "formation_frac": 0.043,
+      "depot_clearance": 0.035
+    },
+    "route_params": {
+      "sc": {
+        "sc_k1_scale": 0.5
+      },
+      "pellet": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.001,
+        "k_clear": 0.5,
+        "bioavailability": 1,
+        "default_rate_mg_h": 0.05,
+        "default_wear_h": 2160
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_te",
+    "name": "Testosterone Enanthate",
+    "zh_name": "庚酸睾酮",
+    "aliases": [
+      "Delatestryl",
+      "TE"
+    ],
+    "category": "Endocrine",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "allometric_weight": true,
+    "group_id": "T",
+    "molecular_weight": 400.59,
+    "display_unit": "ng/dL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "sc",
+        "unit": "mg"
+      },
+      {
+        "route": "pellet",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 1,
+      "equivalence_factor": 0.72,
+      "frac_fast": 0.4,
+      "k1_fast": 0.035,
+      "k1_slow": 0.008,
+      "hydrolysis_k2": 0.2,
+      "formation_frac": 0.043,
+      "depot_clearance": 0.035
+    },
+    "route_params": {
+      "sc": {
+        "sc_k1_scale": 0.5
+      },
+      "pellet": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.001,
+        "k_clear": 0.5,
+        "bioavailability": 1,
+        "default_rate_mg_h": 0.05,
+        "default_wear_h": 2160
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_tu",
+    "name": "Testosterone Undecanoate",
+    "zh_name": "十一酸睾酮",
+    "aliases": [
+      "Nebido",
+      "Aveed",
+      "Andriol",
+      "TU"
+    ],
+    "category": "Endocrine",
+    "model_type": "multi_compartment",
+    "depot_model": true,
+    "allometric_weight": true,
+    "group_id": "T",
+    "molecular_weight": 456.7,
+    "display_unit": "ng/dL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "sc",
+        "unit": "mg"
+      },
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "pellet",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": -1,
+      "volume_of_distribution": 1,
+      "equivalence_factor": 0.6315,
+      "frac_fast": 0,
+      "k1_fast": 0.000578,
+      "k1_slow": 0.000578,
+      "hydrolysis_k2": 0.036,
+      "formation_frac": 0.043,
+      "depot_clearance": 0.035,
+      "oral_ka": 0.4,
+      "oral_ke": 0.5,
+      "oral_bioavailability": 0.05
+    },
+    "route_params": {
+      "sc": {
+        "sc_k1_scale": 0.5
+      },
+      "pellet": {
+        "zero_order_patch": 1,
+        "patch_k1": 0.001,
+        "k_clear": 0.5,
+        "bioavailability": 1,
+        "default_rate_mg_h": 0.05,
+        "default_wear_h": 2160
+      },
+      "oral": {
+        "oral_ka": 0.4,
+        "oral_k2": 0,
+        "oral_ke": 0.5,
+        "oral_bioavailability": 0.05,
+        "k_clear": 0.5
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_p4",
+    "name": "Progesterone (micronized)",
+    "zh_name": "微粉化黄体酮",
+    "aliases": [
+      "Prometrium",
+      "Utrogestan",
+      "P4",
+      "孕酮",
+      "益玛欣",
+      "琪宁"
+    ],
+    "category": "Endocrine",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "group_id": "P4",
+    "molecular_weight": 314.46,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "rectal",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 17,
+      "ka": 0.8,
+      "bioavailability": 0.05,
+      "k_clear": 0.1155
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 6,
+        "ka": 0.8,
+        "bioavailability": 0.05
+      },
+      "rectal": {
+        "half_life": 10,
+        "ka": 0.35,
+        "bioavailability": 0.25
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.5,
+        "comeup_h": 1.5,
+        "peak_h": 2.5,
+        "offset_h": 10,
+        "total_h": 14
+      },
+      "rectal": {
+        "onset_h": 2,
+        "comeup_h": 3,
+        "peak_h": 6,
+        "offset_h": 15,
+        "total_h": 18
+      }
+    }
+  },
+  {
+    "drug_id": "hrt_spiro",
+    "name": "Spironolactone",
+    "zh_name": "螺内酯",
+    "aliases": [
+      "Aldactone",
+      "SPIRO",
+      "安体舒通"
+    ],
+    "category": "Endocrine",
+    "model_type": "tracked_only",
+    "tracked_only": true,
+    "depot_model": false,
+    "group_id": "SPIRO",
+    "molecular_weight": 416.57,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "bioavailability": 0.7
+    }
+  },
+  {
+    "drug_id": "hrt_mpa",
+    "name": "Medroxyprogesterone Acetate",
+    "zh_name": "醋酸甲羟孕酮",
+    "aliases": [
+      "Provera",
+      "Depo-Provera",
+      "MPA"
+    ],
+    "category": "Endocrine",
+    "model_type": "tracked_only",
+    "tracked_only": true,
+    "depot_model": false,
+    "group_id": "MPA",
+    "molecular_weight": 386.52,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "injection",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "bioavailability": 0.9
+    }
+  },
+  {
+    "drug_id": "hrt_leup",
+    "name": "Leuprorelin",
+    "zh_name": "亮丙瑞林",
+    "aliases": [
+      "Lupron",
+      "Enantone",
+      "LEUP",
+      "GnRHa"
+    ],
+    "category": "Endocrine",
+    "model_type": "tracked_only",
+    "tracked_only": true,
+    "depot_model": false,
+    "group_id": "LEUP",
+    "molecular_weight": 1209.42,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      },
+      {
+        "route": "sc",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "bioavailability": 0.9
+    }
+  },
+  {
+    "drug_id": "hrt_trip",
+    "name": "Triptorelin",
+    "zh_name": "曲普瑞林",
+    "aliases": [
+      "Decapeptyl",
+      "Diphereline",
+      "TRIP",
+      "达菲林",
+      "GnRHa"
+    ],
+    "category": "Endocrine",
+    "model_type": "tracked_only",
+    "tracked_only": true,
+    "depot_model": false,
+    "group_id": "TRIP",
+    "molecular_weight": 1311.45,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "injection",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "bioavailability": 0.9
+    }
+  },
+  {
+    "drug_id": "hrt_rlx",
+    "name": "Raloxifene",
+    "zh_name": "雷洛昔芬",
+    "aliases": [
+      "Evista",
+      "RLX",
+      "SERM"
+    ],
+    "category": "Endocrine",
+    "model_type": "tracked_only",
+    "tracked_only": true,
+    "depot_model": false,
+    "group_id": "RLX",
+    "molecular_weight": 473.58,
+    "display_unit": "ng/mL",
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "bioavailability": 0.02
     }
   }
 ]

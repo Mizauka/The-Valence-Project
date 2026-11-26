@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { VlIcon, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
-import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { usePlan, type Plan } from '../../composables/usePlan'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
-import { addDosesBatch } from '../../services/engineStore'
+import { addDosesBatch, getWeightSync } from '../../services/engineStore'
 import {
   fromLocalDateTimeInputToHours,
   toLocalDateTimeInput,
@@ -15,10 +15,12 @@ import {
   doseToMg,
   formatRouteLabel,
   generateUUID,
+  type DoseExtras,
   type DoseInput,
   type DrugRecord,
   type DrugSource,
 } from '../../engine'
+import DoseRouteExtrasFields from './DoseRouteExtrasFields.vue'
 
 withDefaults(
   defineProps<{
@@ -55,6 +57,7 @@ const activeSource = ref<'all' | DrugSource>('all')
 const selectedDrug = ref<DrugRecord | null>(null)
 const doseAmount = ref('')
 const selectedRoute = ref('oral')
+const doseExtras = ref<DoseExtras>({})
 const dateTime = ref(toLocalDateTimeInput())
 const saving = ref(false)
 const displayedCount = ref(60)
@@ -130,12 +133,7 @@ const filteredDrugs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return allDrugs.value.filter(d => {
     if (activeSource.value !== 'all' && d.source !== activeSource.value) return false
-    if (!q) return true
-    return (
-      d.name.toLowerCase().includes(q) ||
-      d.drug_id.toLowerCase().includes(q) ||
-      (d.group_id && d.group_id.toLowerCase().includes(q))
-    )
+    return matchesDrugQuery(d, q)
   })
 })
 
@@ -151,10 +149,16 @@ const currentDoseUnit = computed(() => {
   return matched?.unit || selectedDrug.value?.dose_unit || 'mg'
 })
 
+const isPatchRemoveRoute = computed(() => selectedRoute.value.toLowerCase() === 'patchremove')
+
 const canSave = computed(() => {
-  const amt = parseFloat(doseAmount.value)
   const th = fromLocalDateTimeInputToHours(dateTime.value)
-  return selectedDrug.value !== null && Number.isFinite(amt) && amt > 0 && Number.isFinite(th)
+  if (selectedDrug.value === null || !Number.isFinite(th)) return false
+  if (isPatchRemoveRoute.value) return true
+  const amt = parseFloat(doseAmount.value)
+  if (Number.isFinite(amt) && amt > 0) return true
+  const rLow = selectedRoute.value.toLowerCase()
+  return (rLow === 'patchapply' || rLow === 'pellet') && (doseExtras.value.release_rate_ug_day ?? 0) > 0
 })
 
 const canSavePlanPreset = computed(() => {
@@ -176,6 +180,7 @@ function selectDrug(drug: DrugRecord) {
   selectedDrug.value = drug
   doseAmount.value = ''
   selectedRoute.value = drug.routes[0]?.route || 'oral'
+  doseExtras.value = {}
 }
 
 function setQuickOffset(minAgo: number) {
@@ -186,11 +191,19 @@ async function handleSave() {
   if (!canSave.value || !selectedDrug.value) return
   saving.value = true
   try {
-    const amount = parseFloat(doseAmount.value)
+    const rawAmt = parseFloat(doseAmount.value)
+    const amount = isPatchRemoveRoute.value || !Number.isFinite(rawAmt) ? 0 : rawAmt
     const unit = currentDoseUnit.value
     const density = selectedDrug.value.parameters.density_g_per_ml ?? 1.0
-    const amountMg = doseToMg(amount, unit, density)
+    const weightKg = getWeightSync()
+    const amountMg = isPatchRemoveRoute.value ? 0 : doseToMg(amount, unit, density, weightKg)
     const timeH = fromLocalDateTimeInputToHours(dateTime.value)
+
+    const extrasPayload: DoseExtras = { ...doseExtras.value }
+    if (selectedRoute.value.toLowerCase() === 'patchapply' && unit.toLowerCase().includes('/d') && amount > 0 && !extrasPayload.release_rate_ug_day) {
+      extrasPayload.release_rate_ug_day = amount
+    }
+    const hasExtras = Object.keys(extrasPayload).length > 0
 
     await createDose({
       dose_id: generateUUID(),
@@ -199,10 +212,16 @@ async function handleSave() {
       timestamp: timeH,
       route_of_administration: selectedRoute.value,
       input_unit: unit,
+      ...(hasExtras ? { extras: extrasPayload } : {}),
     })
 
-    toast.success(`已记录 ${selectedDrug.value.name} ${amount} ${unit}`)
+    toast.success(
+      isPatchRemoveRoute.value
+        ? `已记录 ${selectedDrug.value.name} 揭除贴片`
+        : `已记录 ${selectedDrug.value.name} ${amount} ${unit}`,
+    )
     doseAmount.value = ''
+    doseExtras.value = {}
     dateTime.value = toLocalDateTimeInput()
     if (isMobile.value) {
       closeTab('add-dose')
@@ -221,6 +240,7 @@ async function handleSavePlanPreset() {
   saving.value = true
   try {
     const timeH = fromLocalDateTimeInputToHours(dateTime.value)
+    const weightKg = getWeightSync()
     const batch: DoseInput[] = []
 
     for (const item of draftPlanItems.value) {
@@ -232,7 +252,7 @@ async function handleSavePlanPreset() {
       batch.push({
         dose_id: generateUUID(),
         drug_id: item.drug_id,
-        dose_amount: doseToMg(amt, unit, density),
+        dose_amount: doseToMg(amt, unit, density, weightKg),
         timestamp: timeH,
         route_of_administration: item.route || 'oral',
         input_unit: unit,
@@ -301,7 +321,7 @@ async function handleSavePlanPreset() {
             <input
               type="text"
               class="flat-input"
-              placeholder="搜索药物名称、ID 或分组…"
+              placeholder="搜索中英文名称、别名、ID 或分类…"
               :value="searchQuery"
               @input="searchQuery = ($event.target as HTMLInputElement).value; displayedCount = 60"
             />
@@ -336,8 +356,11 @@ async function handleSavePlanPreset() {
               @click="selectDrug(drug)"
             >
               <span class="pick-bar shape-rect" />
-              <span class="pick-name">{{ drug.name }}</span>
-              <span v-if="drug.group_id" class="pick-group shape-pill">{{ drug.group_id }}</span>
+              <span class="pick-name">
+                {{ drug.name }}
+                <small v-if="drug.zh_name && drug.zh_name !== drug.name" class="pick-zh"> · {{ drug.zh_name }}</small>
+              </span>
+              <span v-if="drug.group_id || drug.category" class="pick-group shape-pill">{{ drug.group_id || drug.category }}</span>
               <span class="pick-unit">{{ drug.dose_unit }}</span>
             </button>
 
@@ -434,7 +457,10 @@ async function handleSavePlanPreset() {
         <template v-else-if="selectedDrug">
           <div class="selected-banner shape-rect">
             <div class="sel-meta">
-              <strong class="sel-name">{{ selectedDrug.name }}</strong>
+              <strong class="sel-name">
+                {{ selectedDrug.name }}
+                <small v-if="selectedDrug.zh_name && selectedDrug.zh_name !== selectedDrug.name" class="pick-zh"> · {{ selectedDrug.zh_name }}</small>
+              </strong>
               <span class="sel-sub">{{ selectedDrug.group_id ? `曲线分组：${selectedDrug.group_id}` : selectedDrug.drug_id }}</span>
             </div>
             <button type="button" class="flat-btn" @click="selectedDrug = null">更换</button>
@@ -442,7 +468,7 @@ async function handleSavePlanPreset() {
 
           <div class="form-body">
             <div class="grid-2">
-              <div class="flat-field">
+              <div v-if="!isPatchRemoveRoute" class="flat-field">
                 <label class="flat-label">剂量 ({{ currentDoseUnit }})</label>
                 <div class="flat-input-box">
                   <input
@@ -457,7 +483,7 @@ async function handleSavePlanPreset() {
                 </div>
               </div>
 
-              <div class="flat-field">
+              <div class="flat-field" :style="isPatchRemoveRoute ? 'grid-column: span 2' : ''">
                 <label class="flat-label">给药途径</label>
                 <VlSelect
                   v-model="selectedRoute"
@@ -465,6 +491,13 @@ async function handleSavePlanPreset() {
                 />
               </div>
             </div>
+
+            <DoseRouteExtrasFields
+              v-model="doseExtras"
+              :drug="selectedDrug"
+              :route="selectedRoute"
+              :unit="currentDoseUnit"
+            />
 
             <div class="flat-field">
               <label class="flat-label">用药时间（本地时间）</label>
@@ -736,6 +769,12 @@ async function handleSavePlanPreset() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pick-zh {
+  font-size: var(--ui-font-xs);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .pick-group {

@@ -17,15 +17,19 @@ import {
 } from '../index'
 
 describe('Unit Conversions', () => {
-  it('converts dose units accurately including g, µg, ng, pg, and liquid mL', () => {
+  it('converts dose units accurately including g, µg, ng, pg, mg/kg, µg/d, and liquid mL', () => {
     expect(doseToMg(2, 'g')).toBeCloseTo(2000, 6)
     expect(doseToMg(500, 'µg')).toBeCloseTo(0.5, 6)
     expect(doseToMg(100, 'ng')).toBeCloseTo(0.0001, 8)
     expect(doseToMg(2, 'mL', 1.017)).toBeCloseTo(2034, 4)
+    expect(doseToMg(2, 'mg/kg', 1, 75)).toBeCloseTo(150, 6)
+    expect(doseToMg(100, 'µg/d')).toBeCloseTo(0.1, 6)
 
     expect(mgToDoseUnit(2000, 'g')).toBeCloseTo(2, 6)
     expect(mgToDoseUnit(0.5, 'µg')).toBeCloseTo(500, 6)
     expect(mgToDoseUnit(2034, 'mL', 1.017)).toBeCloseTo(2, 4)
+    expect(mgToDoseUnit(150, 'mg/kg', 1, 75)).toBeCloseTo(2, 6)
+    expect(mgToDoseUnit(0.1, 'µg/d')).toBeCloseTo(100, 6)
   })
 
   it('converts mass and molar concentration units case-insensitively using MW', () => {
@@ -39,6 +43,15 @@ describe('Unit Conversions', () => {
     const cpaNmol = convertConcentration(50, 'ng/mL', 'nmol/L', 416.94)
     expect(cpaNmol).toBeCloseTo((50 * 1000) / 416.94, 2)
     expect(convertConcentration(cpaNmol, 'nmol/L', 'ng/mL', 416.94)).toBeCloseTo(50, 4)
+
+    // Testosterone MW = 288.42: 288.42 ng/dL == 10 nmol/L
+    const tNmol = convertConcentration(288.42, 'ng/dL', 'nmol/L', 288.42)
+    expect(tNmol).toBeCloseTo(10, 4)
+    expect(convertConcentration(1, 'nmol/L', 'ng/dL', 288.42)).toBeCloseTo(28.842, 3)
+
+    // Alcohol 100 mg/dL == 1.0 g/L == 0.1 % BAC
+    expect(convertConcentration(100, 'mg/dL', 'g/L')).toBeCloseTo(1.0, 5)
+    expect(convertConcentration(100, 'mg/dL', '% BAC')).toBeCloseTo(0.1, 5)
   })
 
   it('picks readable concentration units relative to actual native unit', () => {
@@ -52,6 +65,11 @@ describe('Unit Conversions', () => {
     expect(p2.unit).toBe('ng/mL')
     expect(0.05 * p2.factor).toBeCloseTo(50, 4)
 
+    // Testosterone 500 ng/dL stays in ng/dL
+    const pT = autoPickConcentrationUnit(500, 'ng/dL')
+    expect(pT.unit).toBe('ng/dL')
+    expect(500 * pT.factor).toBeCloseTo(500, 4)
+
     expect(formatConcentration(2500, 'pg/mL')).toBe('2.50 ng/mL')
   })
 })
@@ -64,14 +82,12 @@ describe('Pharmacokinetic Models', () => {
   })
 
   it('computes exact 2-compartment macro-rate constants and reduces to 1-comp when k12 == 0', () => {
-    // Exact reduction when k12 = 0
     const mDeg = createTwoCompartment({ half_life: 10, ka: 1.0, bioavailability: 0.9, k12: 0, k21: 0.04 })
     const m1c = createOneCompartment({ half_life: 10, ka: 1.0, bioavailability: 0.9 })
     for (const tau of [0.5, 2, 10, 40]) {
       expect(twoCompartmentAmount(tau, 12.5, mDeg)).toBeCloseTo(oneCompartmentAmount(tau, 12.5, m1c), 6)
     }
 
-    // Exact characteristic equation check for CPA parameters
     const cpa = createTwoCompartment({ half_life: 43.89, ka: 0.6, bioavailability: 0.88, k12: 0.14421, k21: 0.04 })
     const expectedBeta = Math.LN2 / 43.89
     expect(cpa.beta).toBeCloseTo(expectedBeta, 6)
@@ -92,41 +108,231 @@ describe('Pharmacokinetic Models', () => {
   })
 })
 
-describe('ValenceEngine & Drug Database', () => {
-  it('verifies HRT and Journal datasets have valid parameters', () => {
-    const en = (hrtDrugs as RawDrugRecord[]).find(d => d.drug_id === 'hrt_en')!
+describe('ValenceEngine & Scraped Mahiro Databases', () => {
+  it('validates complete 18-drug HRT catalog and 3,041-substance Journal catalog', () => {
+    const hrtList = hrtDrugs as RawDrugRecord[]
+    const journalList = journalDrugs as RawDrugRecord[]
+
+    expect(hrtList.length).toBe(18)
+    for (const id of [
+      'hrt_e2', 'hrt_eb', 'hrt_ev', 'hrt_ec', 'hrt_en', 'hrt_eu',
+      'hrt_cpa', 'hrt_bica', 'hrt_t', 'hrt_tc', 'hrt_te', 'hrt_tu',
+      'hrt_p4', 'hrt_spiro', 'hrt_mpa', 'hrt_leup', 'hrt_trip', 'hrt_rlx',
+    ]) {
+      expect(hrtList.some(d => d.drug_id === id)).toBe(true)
+    }
+
+    const en = hrtList.find(d => d.drug_id === 'hrt_en')!
     expect(en.parameters!.k1_fast!).toBeGreaterThan(en.parameters!.k1_slow!)
 
-    const cpa = (hrtDrugs as RawDrugRecord[]).find(d => d.drug_id === 'hrt_cpa')!
+    const cpa = hrtList.find(d => d.drug_id === 'hrt_cpa')!
     expect(cpa.display_unit).toBe('ng/mL')
+    expect(cpa.model_type).toBe('bi_exponential')
 
-    for (const d of journalDrugs as RawDrugRecord[]) {
+    expect(journalList.length).toBeGreaterThanOrEqual(3000)
+    const bdo = journalList.find(d => d.drug_id === 'journal_1_4_butanediol')!
+    expect(bdo.parameters?.density_g_per_ml).toBe(1.017)
+
+    const alc = journalList.find(d => d.drug_id === 'journal_alcohol')!
+    expect(alc.model_type).toBe('widmark_bac')
+    expect(alc.display_unit).toBe('mg/dL')
+
+    const morph = journalList.find(d => d.drug_id === 'journal_morphine')!
+    expect(morph.route_params?.intravenous?.iv_bolus).toBe(1)
+
+    for (const d of journalList) {
       expect(d.parameters?.half_life).toBeGreaterThan(0)
       expect(d.parameters?.ka).toBeGreaterThan(0)
       expect(d.parameters?.volume_of_distribution).toBeGreaterThan(0)
+      expect(d.parameters?.bioavailability).toBeGreaterThan(0)
     }
   })
 
-  it('differentiates Estradiol oral, sublingual, and gel routes', () => {
-    const runSingle = (route: string, doseMg: number) => {
+  it('differentiates Estradiol oral, sublingual tiers, and gel sites', () => {
+    const runSingle = (route: string, doseMg: number, extras?: Record<string, unknown>) => {
       const engine = new ValenceEngine()
       engine.registerDrugs(hrtDrugs as RawDrugRecord[])
       engine.setWeight(60)
-      engine.addDose({ dose_id: 'd1', drug_id: 'hrt_e2', dose_amount: doseMg, timestamp: 1000, route })
+      engine.addDose({
+        dose_id: 'd1',
+        drug_id: 'hrt_e2',
+        dose_amount: doseMg,
+        timestamp: 1000,
+        route,
+        extras: extras as never,
+      })
       const out = engine.runSimulation()[0]!
       return Math.max(...out.concentrations)
     }
 
     const oralPeak = runSingle('oral', 2)
-    const slPeak = runSingle('sublingual', 1)
-    const gelPeak = runSingle('gel', 1.5)
+    const slQuick = runSingle('sublingual', 1, { sublingual_tier: 'quick' })
+    const slStandard = runSingle('sublingual', 1, { sublingual_tier: 'standard' })
+    const slStrict = runSingle('sublingual', 1, { sublingual_tier: 'strict' })
+    const gelArm = runSingle('gel', 1.5, { gel_site: 'arm' })
+    const gelScrotal = runSingle('gel', 1.5, { gel_site: 'scrotal' })
 
-    // Sublingual 1mg produces a much sharper peak than oral 2mg or gel 1.5mg
-    expect(slPeak).toBeGreaterThan(oralPeak * 3)
+    expect(slStandard).toBeGreaterThan(oralPeak * 3)
+    expect(slStrict).toBeGreaterThan(slStandard)
+    expect(slStandard).toBeGreaterThan(slQuick)
     expect(oralPeak).toBeGreaterThan(25)
     expect(oralPeak).toBeLessThan(120)
-    expect(gelPeak).toBeGreaterThan(15)
-    expect(gelPeak).toBeLessThan(120)
+    expect(gelArm).toBeGreaterThan(15)
+    expect(gelArm).toBeLessThan(120)
+    expect(gelScrotal / gelArm).toBeCloseTo(5.0, 2)
+  })
+
+  it('pairs patchApply and patchRemove for zero-order transdermal release with removal cutoff', () => {
+    const engine = new ValenceEngine()
+    engine.registerDrugs(hrtDrugs as RawDrugRecord[])
+    engine.setWeight(70)
+    engine.addDose({
+      dose_id: 'p1',
+      drug_id: 'hrt_e2',
+      dose_amount: 0.1,
+      timestamp: 1000,
+      route: 'patchApply',
+      input_unit: 'µg/d',
+      extras: { release_rate_ug_day: 100 },
+    })
+    engine.addDose({
+      dose_id: 'p2',
+      drug_id: 'hrt_e2',
+      dose_amount: 0,
+      timestamp: 1048,
+      route: 'patchRemove',
+    })
+
+    const out = engine.runSimulation()[0]!
+    const sampleAt = (h: number) => {
+      let bestIdx = 0
+      let bestDiff = Infinity
+      for (let i = 0; i < out.time_h.length; i++) {
+        const diff = Math.abs(out.time_h[i]! - h)
+        if (diff < bestDiff) { bestDiff = diff; bestIdx = i }
+      }
+      return out.concentrations[bestIdx]!
+    }
+
+    const at12 = sampleAt(1012)
+    const at47 = sampleAt(1047.5)
+    const after8h = sampleAt(1056)
+    expect(at12).toBeGreaterThan(25)
+    expect(at47).toBeGreaterThanOrEqual(at12)
+    expect(after8h).toBeLessThan(at47 * 0.1)
+
+    // Verify allometric weight scaling (W/70)^(-0.25) speeds clearance at lower body weight
+    const e50 = new ValenceEngine()
+    e50.registerDrugs(hrtDrugs as RawDrugRecord[])
+    e50.setWeight(50)
+    e50.addDose({
+      dose_id: 'w50',
+      drug_id: 'hrt_e2',
+      dose_amount: 0.1,
+      timestamp: 1000,
+      route: 'patchApply',
+      input_unit: 'µg/d',
+      extras: { release_rate_ug_day: 100, patch_wear_h: 48 },
+    })
+    const ss70 = at47
+    const out50 = e50.runSimulation()[0]!
+    const idx50 = out50.time_h.findIndex(t => t >= 1047)
+    const ss50 = out50.concentrations[idx50]!
+    // At steady state C_ss = rate / (k3 * Vd): since k3 ~ W^(-0.25) and Vd ~ W, k3*Vd ~ W^(0.75)
+    expect(ss50 / ss70).toBeCloseTo(Math.pow(70 / 50, 0.75), 1)
+  })
+
+  it('evaluates CPA bi-exponential, Bicalutamide long half-life, and micronized Progesterone', () => {
+    const engine = new ValenceEngine()
+    engine.registerDrugs(hrtDrugs as RawDrugRecord[])
+    engine.setWeight(60)
+    engine.addDose({ dose_id: 'cpa1', drug_id: 'hrt_cpa', dose_amount: 12.5, timestamp: 1000, route: 'oral' })
+    engine.addDose({ dose_id: 'bica1', drug_id: 'hrt_bica', dose_amount: 50, timestamp: 1000, route: 'oral' })
+    engine.addDose({ dose_id: 'p4_o', drug_id: 'hrt_p4', dose_amount: 100, timestamp: 1000, route: 'oral' })
+
+    const sims = engine.runSimulation()
+    const cpaSim = sims.find(s => s.group_id === 'CPA')!
+    const bicaSim = sims.find(s => s.group_id === 'BICA')!
+    const p4OralPeak = Math.max(...sims.find(s => s.group_id === 'P4')!.concentrations)
+
+    const cpaPeak = Math.max(...cpaSim.concentrations)
+    expect(cpaPeak).toBeGreaterThan(25)
+    expect(cpaPeak).toBeLessThan(90)
+
+    let bicaMaxIdx = 0
+    for (let i = 1; i < bicaSim.concentrations.length; i++) {
+      if (bicaSim.concentrations[i]! > bicaSim.concentrations[bicaMaxIdx]!) bicaMaxIdx = i
+    }
+    const bicaTmax = bicaSim.time_h[bicaMaxIdx]! - 1000
+    expect(bicaTmax).toBeGreaterThan(28)
+    expect(bicaTmax).toBeLessThan(34)
+
+    const eRect = new ValenceEngine()
+    eRect.registerDrugs(hrtDrugs as RawDrugRecord[])
+    eRect.setWeight(60)
+    eRect.addDose({ dose_id: 'p4_r', drug_id: 'hrt_p4', dose_amount: 100, timestamp: 1000, route: 'rectal' })
+    const p4RectPeak = Math.max(...eRect.runSimulation()[0]!.concentrations)
+    expect(p4RectPeak).toBeGreaterThan(p4OralPeak * 2)
+  })
+
+  it('models Testosterone IM vs SC, TU oral/IM, and skips tracked-only drugs', () => {
+    const runT = (drugId: string, route: string, amt = 100) => {
+      const engine = new ValenceEngine()
+      engine.registerDrugs(hrtDrugs as RawDrugRecord[])
+      engine.setWeight(70)
+      engine.addDose({ dose_id: 'd1', drug_id: drugId, dose_amount: amt, timestamp: 1000, route })
+      const out = engine.runSimulation()[0]!
+      let peakIdx = 0
+      for (let i = 1; i < out.concentrations.length; i++) {
+        if (out.concentrations[i]! > out.concentrations[peakIdx]!) peakIdx = i
+      }
+      return { unit: out.display_unit, peak: out.concentrations[peakIdx]!, tmax: out.time_h[peakIdx]! - 1000 }
+    }
+
+    const teIm = runT('hrt_te', 'injection', 100)
+    const teSc = runT('hrt_te', 'sc', 100)
+    const tuIm = runT('hrt_tu', 'injection', 500)
+    const tPellet = runT('hrt_t', 'pellet', 75)
+
+    expect(teIm.unit).toBe('ng/dL')
+    expect(teIm.peak).toBeGreaterThan(teSc.peak)
+    expect(teSc.tmax).toBeGreaterThan(teIm.tmax)
+    expect(tuIm.tmax).toBeGreaterThan(teIm.tmax)
+    expect(tPellet.peak).toBeGreaterThan(50)
+
+    const trackedEngine = new ValenceEngine()
+    trackedEngine.registerDrugs(hrtDrugs as RawDrugRecord[])
+    trackedEngine.addDose({ dose_id: 's1', drug_id: 'hrt_spiro', dose_amount: 100, timestamp: 1000, route: 'oral' })
+    trackedEngine.addDose({ dose_id: 'g1', drug_id: 'hrt_leup', dose_amount: 3.75, timestamp: 1000, route: 'sc' })
+    expect(trackedEngine.runSimulation()).toHaveLength(0)
+  })
+
+  it('models IV bolus and saturable Widmark Alcohol BAC', () => {
+    const engine = new ValenceEngine()
+    engine.registerDrugs(journalDrugs as RawDrugRecord[])
+    engine.setWeight(60)
+    engine.addDose({ dose_id: 'm1', drug_id: 'journal_morphine', dose_amount: 5, timestamp: 1000, route: 'intravenous' })
+    const mSim = engine.runSimulation()[0]!
+    const idxDose = mSim.time_h.findIndex(t => t >= 1000)
+    expect(mSim.concentrations[idxDose]!).toBeGreaterThan(mSim.concentrations[idxDose + 5]!)
+
+    const alcSingle = new ValenceEngine()
+    alcSingle.registerDrugs(journalDrugs as RawDrugRecord[])
+    alcSingle.setWeight(60)
+    alcSingle.addDose({ dose_id: 'a1', drug_id: 'journal_alcohol', dose_amount: 25_000, timestamp: 1000, route: 'oral', input_unit: 'g' })
+    const singleOut = alcSingle.runSimulation()[0]!
+    const singlePeak = Math.max(...singleOut.concentrations)
+    expect(singleOut.display_unit).toBe('mg/dL')
+    expect(singlePeak).toBeGreaterThan(40)
+    expect(singlePeak).toBeLessThan(80)
+
+    const alcDouble = new ValenceEngine()
+    alcDouble.registerDrugs(journalDrugs as RawDrugRecord[])
+    alcDouble.setWeight(60)
+    alcDouble.addDose({ dose_id: 'a1', drug_id: 'journal_alcohol', dose_amount: 25_000, timestamp: 1000, route: 'oral', input_unit: 'g' })
+    alcDouble.addDose({ dose_id: 'a2', drug_id: 'journal_alcohol', dose_amount: 25_000, timestamp: 1002, route: 'oral', input_unit: 'g' })
+    const doubleOut = alcDouble.runSimulation()[0]!
+    expect(Math.max(...doubleOut.concentrations)).toBeGreaterThan(singlePeak * 1.4)
   })
 
   it('calibrates correctly in pmol/L and preserves zero before first dose', () => {
@@ -139,9 +345,8 @@ describe('ValenceEngine & Drug Database', () => {
     const sim = engine.runSimulation()[0]!
     expect(sim.drug_name).toBe('E2')
     expect(sim.display_unit).toBe('pg/mL')
-    expect(sim.concentrations[0]).toBe(0) // 24h before dose
+    expect(sim.concentrations[0]).toBe(0)
 
-    // Add a blood draw in pmol/L (1101.4 pmol/L == 300 pg/mL for E2 MW=272.38)
     engine.addLabResult({
       id: 'lab1',
       time_h: 1048,
@@ -152,9 +357,8 @@ describe('ValenceEngine & Drug Database', () => {
 
     const band = engine.getCalibrationBand(sim)
     expect(band).not.toBeNull()
-    expect(band!.calibrated[0]).toBe(0) // stays zero before first dose!
+    expect(band!.calibrated[0]).toBe(0)
 
-    // Check CI ordering at peak
     const mid = Math.floor(sim.time_h.length / 2)
     expect(band!.ci95_low[mid]!).toBeLessThanOrEqual(band!.ci68_low[mid]!)
     expect(band!.ci68_low[mid]!).toBeLessThanOrEqual(band!.calibrated[mid]!)

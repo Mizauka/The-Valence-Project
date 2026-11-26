@@ -6,13 +6,30 @@ export const ROUTE_LABELS: Record<string, string> = {
   oral: '口服',
   sublingual: '舌下',
   buccal: '颊黏膜',
-  injection: '注射',
+  injection: '肌注/注射',
+  intramuscular: '肌内注射',
+  sc: '皮下注射',
+  intravenous: '静脉注射',
   gel: '凝胶',
   transdermal: '透皮',
+  patchapply: '贴片(贴上)',
+  patchremove: '贴片(揭除)',
+  pellet: '皮下埋植',
+  nasal: '鼻喷',
   insufflated: '鼻吸',
   rectal: '直肠',
   smoked: '吸食',
   inhaled: '吸入',
+  vaporized: '雾化',
+  hbwr: '夏威夷木玫瑰籽',
+  morning_glory: '牵牛花籽',
+  dried: '干品',
+  fresh: '鲜品',
+  dry: '干品',
+  wet: '湿品',
+  oral_pure_: '纯品口服',
+  insufflated_pure_: '纯品鼻吸',
+  oral_benzedrex_: '棉芯提取口服',
 }
 
 export function formatRouteLabel(route: string): string {
@@ -21,15 +38,28 @@ export function formatRouteLabel(route: string): string {
 
 // ─── Dose Unit Conversion (Input Unit ↔ mg) ───────────────────────
 
+function normalizeDoseUnitKey(unit: string): string {
+  return unit.trim().toLowerCase().replace(/μ/g, 'µ')
+}
+
 /**
  * Convert a user-entered dose amount in `unit` to mg.
  * For liquid `mL` doses, uses `densityGPerMl` (default 1.0 g/mL = 1000 mg/mL).
+ * For body-weight normalized units (`mg/kg`, `µg/kg`), uses `weightKg`.
  */
-export function doseToMg(amount: number, unit: string, densityGPerMl = 1.0): number {
-  const u = unit.trim().toLowerCase()
+export function doseToMg(
+  amount: number,
+  unit: string,
+  densityGPerMl = 1.0,
+  weightKg = 60.0,
+): number {
+  const u = normalizeDoseUnitKey(unit)
+  if (u === 'mg/kg' || u.startsWith('mg/kg ')) return amount * weightKg
+  if (u === 'µg/kg' || u === 'ug/kg' || u === 'mcg/kg') return (amount * weightKg) / 1000
+  if (u === 'µg/d' || u === 'ug/d' || u === 'µg/day' || u === 'ug/day') return amount / 1000
   if (u === 'g') return amount * 1000
   if (u === 'mg' || u.startsWith('mg ')) return amount
-  if (u === 'µg' || u === 'μg' || u === 'ug' || u === 'mcg') return amount / 1000
+  if (u === 'µg' || u === 'ug' || u === 'mcg') return amount / 1000
   if (u === 'ng') return amount / 1_000_000
   if (u === 'pg') return amount / 1_000_000_000
   if (u === 'ml') return amount * densityGPerMl * 1000
@@ -39,11 +69,19 @@ export function doseToMg(amount: number, unit: string, densityGPerMl = 1.0): num
 /**
  * Convert stored dose amount in mg back to the display unit.
  */
-export function mgToDoseUnit(amountMg: number, unit: string, densityGPerMl = 1.0): number {
-  const u = unit.trim().toLowerCase()
+export function mgToDoseUnit(
+  amountMg: number,
+  unit: string,
+  densityGPerMl = 1.0,
+  weightKg = 60.0,
+): number {
+  const u = normalizeDoseUnitKey(unit)
+  if (u === 'mg/kg' || u.startsWith('mg/kg ')) return weightKg > 0 ? amountMg / weightKg : amountMg
+  if (u === 'µg/kg' || u === 'ug/kg' || u === 'mcg/kg') return weightKg > 0 ? (amountMg * 1000) / weightKg : amountMg * 1000
+  if (u === 'µg/d' || u === 'ug/d' || u === 'µg/day' || u === 'ug/day') return amountMg * 1000
   if (u === 'g') return amountMg / 1000
   if (u === 'mg' || u.startsWith('mg ')) return amountMg
-  if (u === 'µg' || u === 'μg' || u === 'ug' || u === 'mcg') return amountMg * 1000
+  if (u === 'µg' || u === 'ug' || u === 'mcg') return amountMg * 1000
   if (u === 'ng') return amountMg * 1_000_000
   if (u === 'pg') return amountMg * 1_000_000_000
   if (u === 'ml') return amountMg / (densityGPerMl * 1000)
@@ -54,16 +92,22 @@ export function mgToDoseUnit(amountMg: number, unit: string, densityGPerMl = 1.0
 
 /**
  * Factor to convert mg/mL (the raw simulation ratio total_mg / vd_ml) into `unit`.
- * Note: 1 mg/mL = 1000 mg/L = 1000 µg/mL = 1e6 ng/mL = 1e9 pg/mL.
+ * Note: 1 mg/mL = 1 g/L = 100 mg/dL = 0.1 % BAC = 1000 mg/L = 1e6 ng/mL = 1e8 ng/dL = 1e9 pg/mL.
  */
 export function mgPerMlToUnitFactor(unit: string, molecularWeight = 0): number {
   const u = normalizeUnitKey(unit)
   switch (u) {
     case 'pg/ml': return 1e9
     case 'ng/ml': return 1e6
+    case 'ng/dl': return 1e8
     case 'µg/ml':
     case 'ug/ml':
     case 'mg/l': return 1e3
+    case 'mg/dl': return 1e2
+    case 'g/l': return 1
+    case '% bac':
+    case '%bac':
+    case 'bac': return 0.1
     case 'µg/l':
     case 'ug/l': return 1e6 // 1 µg/L == 1 ng/mL
     case 'ng/l': return 1e9 // 1 ng/L == 1 pg/mL
@@ -110,7 +154,7 @@ export function convertConcentration(
 
 // ─── Smart Display Unit Selection for Charting ────────────────────
 
-const MASS_UNITS: MassConcentrationUnit[] = ['pg/mL', 'ng/mL', 'µg/mL', 'mg/L']
+const MASS_UNITS: MassConcentrationUnit[] = ['pg/mL', 'ng/mL', 'ng/dL', 'µg/mL', 'mg/L', 'mg/dL']
 
 /**
  * Given a peak value in `nativeUnit`, pick the best human-readable mass unit
@@ -123,13 +167,24 @@ export function autoPickConcentrationUnit(
   nativeUnit: string,
   targetMax?: number,
 ): { unit: MassConcentrationUnit; factor: number } {
-  const safeNative = (MASS_UNITS.find(u => normalizeUnitKey(u) === normalizeUnitKey(nativeUnit)) ?? 'mg/L') as MassConcentrationUnit
+  const nativeKey = normalizeUnitKey(nativeUnit)
+  const safeNative = (MASS_UNITS.find(u => normalizeUnitKey(u) === nativeKey) ?? 'mg/L') as MassConcentrationUnit
   if (!Number.isFinite(peakInNative) || peakInNative <= 0) {
     return { unit: safeNative, factor: 1 }
   }
 
+  // Keep clinical deciliter units intact unless multi-series targetMax forces alignment
+  if (!targetMax) {
+    if (safeNative === 'ng/dL' && peakInNative >= 1 && peakInNative < 10000) {
+      return { unit: 'ng/dL', factor: 1 }
+    }
+    if (safeNative === 'mg/dL' && peakInNative >= 0.5 && peakInNative < 2000) {
+      return { unit: 'mg/dL', factor: 1 }
+    }
+  }
+
   // Unique scaling candidates (note µg/mL and mg/L have identical numeric scale)
-  const candidates: MassConcentrationUnit[] = ['pg/mL', 'ng/mL', 'µg/mL', 'mg/L']
+  const candidates: MassConcentrationUnit[] = ['pg/mL', 'ng/mL', 'ng/dL', 'µg/mL', 'mg/L', 'mg/dL']
 
   if (targetMax && targetMax > 0) {
     let best: { unit: MassConcentrationUnit; factor: number; score: number } | null = null

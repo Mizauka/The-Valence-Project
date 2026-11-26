@@ -7,7 +7,7 @@ import { useSimulation } from './useSimulation'
 import { fromLocalDateTimeInputToHours, toLocalDateTimeInput } from './useDateTime'
 import { generateUUID, type LabResult } from '../engine'
 
-export const LAB_UNITS = ['pg/mL', 'pmol/L', 'ng/mL', 'nmol/L', 'µg/mL', 'mg/L'] as const
+export const LAB_UNITS = ['pg/mL', 'pmol/L', 'ng/mL', 'ng/dL', 'nmol/L', 'µg/mL', 'mg/L', 'mg/dL'] as const
 
 export function useCalibrationForm() {
   const { addLab, labResults } = useCalibration()
@@ -20,7 +20,7 @@ export function useCalibrationForm() {
   const groupId = ref('')
 
   const availableGroups = computed(() => {
-    const groups = new Set<string>(['E2', 'CPA'])
+    const groups = new Set<string>(['E2', 'CPA', 'T', 'BICA', 'P4'])
     for (const r of sim.rawResults.value) {
       if (r.drug_name) groups.add(r.drug_name)
     }
@@ -40,7 +40,12 @@ export function useCalibrationForm() {
     editingId.value = null
     dateTime.value = toLocalDateTimeInput()
     concValue.value = ''
-    unit.value = defaultGroup === 'CPA' ? 'ng/mL' : 'pg/mL'
+    unit.value =
+      defaultGroup === 'T'
+        ? 'ng/dL'
+        : defaultGroup === 'CPA' || defaultGroup === 'BICA' || defaultGroup === 'P4'
+          ? 'ng/mL'
+          : 'pg/mL'
     groupId.value = defaultGroup
   }
 

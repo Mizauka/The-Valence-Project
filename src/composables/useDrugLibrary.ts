@@ -25,16 +25,37 @@ const activeSource = ref<'all' | DrugSource>('all')
 const selectedDrugId = ref<string | null>(null)
 let _watcherInstalled = false
 
+const searchIndexCache = new WeakMap<DrugRecord, string>()
+
+function getSearchBlob(d: DrugRecord): string {
+  let blob = searchIndexCache.get(d)
+  if (blob === undefined) {
+    blob = [
+      d.name,
+      d.zh_name || '',
+      d.drug_id,
+      d.group_id || '',
+      d.category || '',
+      d.aliases ? d.aliases.join('\0') : '',
+    ]
+      .join('\0')
+      .toLowerCase()
+    searchIndexCache.set(d, blob)
+  }
+  return blob
+}
+
+/** Fast WeakMap-cached substring match across English/Chinese names, aliases, IDs, groups & categories. */
+export function matchesDrugQuery(drug: DrugRecord, queryLower: string): boolean {
+  if (!queryLower) return true
+  return getSearchBlob(drug).includes(queryLower)
+}
+
 const filteredDrugs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return allDrugs.value.filter(d => {
     if (activeSource.value !== 'all' && d.source !== activeSource.value) return false
-    if (!q) return true
-    return (
-      d.name.toLowerCase().includes(q) ||
-      d.drug_id.toLowerCase().includes(q) ||
-      (d.group_id && d.group_id.toLowerCase().includes(q))
-    )
+    return matchesDrugQuery(d, q)
   })
 })
 

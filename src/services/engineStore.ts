@@ -11,13 +11,16 @@ import {
   type CalibrationModelType,
   type DisplayDose,
   type DoseEvent,
+  type DoseExtras,
   type DoseInput,
   type DrugRecord,
   type ExportPayload,
+  type GelSite,
   type LabResult,
   type Plan,
   type RawDrugRecord,
   type SimulationOutput,
+  type SublingualTier,
 } from '../engine'
 import {
   getExternalDirHandle,
@@ -146,6 +149,68 @@ async function loadCustomDrugsFromOPFS(): Promise<void> {
   }
 }
 
+const SL_TIERS: SublingualTier[] = ['quick', 'casual', 'standard', 'strict']
+const GEL_SITES: GelSite[] = ['arm', 'thigh', 'scrotal']
+
+function extractDoseExtras(raw?: DoseEvent['extras']): DoseExtras | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const out: DoseExtras = {}
+  let hasAny = false
+
+  if (raw.sublingual_tier && SL_TIERS.includes(raw.sublingual_tier)) {
+    out.sublingual_tier = raw.sublingual_tier
+    hasAny = true
+  } else if (raw.sublingualTier !== undefined) {
+    if (typeof raw.sublingualTier === 'number' && Number.isFinite(raw.sublingualTier)) {
+      const idx = Math.min(SL_TIERS.length - 1, Math.max(0, Math.round(raw.sublingualTier)))
+      out.sublingual_tier = SL_TIERS[idx]
+      hasAny = true
+    } else if (typeof raw.sublingualTier === 'string' && SL_TIERS.includes(raw.sublingualTier)) {
+      out.sublingual_tier = raw.sublingualTier
+      hasAny = true
+    }
+  }
+
+  if (typeof raw.sublingual_hold_min === 'number' && Number.isFinite(raw.sublingual_hold_min) && raw.sublingual_hold_min > 0) {
+    out.sublingual_hold_min = raw.sublingual_hold_min
+    hasAny = true
+  }
+
+  const theta = raw.sublingual_theta ?? raw.sublingualTheta
+  if (typeof theta === 'number' && Number.isFinite(theta)) {
+    out.sublingual_theta = theta
+    hasAny = true
+  }
+
+  if (raw.gel_site && GEL_SITES.includes(raw.gel_site)) {
+    out.gel_site = raw.gel_site
+    hasAny = true
+  } else if (raw.gelSite !== undefined) {
+    if (typeof raw.gelSite === 'number' && Number.isFinite(raw.gelSite)) {
+      const idx = Math.min(GEL_SITES.length - 1, Math.max(0, Math.round(raw.gelSite)))
+      out.gel_site = GEL_SITES[idx]
+      hasAny = true
+    } else if (typeof raw.gelSite === 'string' && GEL_SITES.includes(raw.gelSite)) {
+      out.gel_site = raw.gelSite
+      hasAny = true
+    }
+  }
+
+  const rate = raw.release_rate_ug_day ?? raw.releaseRateUGPerDay
+  if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
+    out.release_rate_ug_day = rate
+    hasAny = true
+  }
+
+  const wear = raw.patch_wear_h ?? raw.patchWearH
+  if (typeof wear === 'number' && Number.isFinite(wear) && wear > 0) {
+    out.patch_wear_h = wear
+    hasAny = true
+  }
+
+  return hasAny ? out : undefined
+}
+
 function ingestDosesJson(raw: string): void {
   let data: Partial<ExportPayload>
   try {
@@ -163,6 +228,7 @@ function ingestDosesJson(raw: string): void {
   for (const ev of data.events) {
     const drugId = resolveEventDrugId(ev)
     if (!drugId) continue
+    const extras = extractDoseExtras(ev.extras)
     _engine.addDose({
       dose_id: ev.id || generateUUID(),
       drug_id: drugId,
@@ -170,6 +236,7 @@ function ingestDosesJson(raw: string): void {
       timestamp: Number(ev.timeH) || 0,
       route: ev.route || 'oral',
       input_unit: ev.extras?.input_unit,
+      ...(extras ? { extras } : {}),
     })
   }
 }
@@ -243,6 +310,7 @@ function buildDosesExportPayload(includeExtras = false, plans?: Plan[]): ExportP
     extras: {
       drug_id: d.drug_id,
       ...(d.input_unit ? { input_unit: d.input_unit } : {}),
+      ...(d.extras ?? {}),
     },
   }))
 
@@ -323,12 +391,16 @@ export async function deleteDrug(drugId: string): Promise<void> {
 
 function formatDisplayDoses(): DisplayDose[] {
   const doses = _engine.getAllDoses()
+  const weightKg = _engine.getWeight()
   return doses.map(d => {
     const drug = _engine.getDrug(d.drug_id)
-    const matchedRoute = drug?.routes.find(r => r.route === d.route)
+    const matchedRoute = drug?.routes.find(r => r.route.toLowerCase() === d.route.toLowerCase())
     const displayUnit = d.input_unit || matchedRoute?.unit || drug?.dose_unit || 'mg'
     const density = drug?.parameters.density_g_per_ml ?? 1.0
-    const displayAmount = mgToDoseUnit(d.dose_amount, displayUnit, density)
+    let displayAmount = mgToDoseUnit(d.dose_amount, displayUnit, density, weightKg)
+    if (d.route.toLowerCase() === 'patchapply' && d.extras?.release_rate_ug_day && d.dose_amount <= 0) {
+      displayAmount = d.extras.release_rate_ug_day
+    }
 
     return {
       dose_id: d.dose_id,
@@ -340,6 +412,7 @@ function formatDisplayDoses(): DisplayDose[] {
       time_h: d.timestamp,
       route_of_administration: d.route,
       drugName: drug?.name || d.drug_id,
+      ...(d.extras ? { extras: d.extras } : {}),
     }
   })
 }
@@ -357,6 +430,7 @@ export async function addDose(doseData: DoseInput): Promise<void> {
     timestamp: doseData.timestamp,
     route: doseData.route_of_administration || doseData.route || 'oral',
     input_unit: doseData.input_unit,
+    ...(doseData.extras ? { extras: doseData.extras } : {}),
   })
   bumpRevision()
   void enqueuePersist(() => saveAll())
@@ -373,6 +447,7 @@ export async function addDosesBatch(doseList: DoseInput[]): Promise<void> {
       timestamp: doseData.timestamp,
       route: doseData.route_of_administration || doseData.route || 'oral',
       input_unit: doseData.input_unit,
+      ...(doseData.extras ? { extras: doseData.extras } : {}),
     })
   }
   bumpRevision()
@@ -388,6 +463,7 @@ export async function updateDose(doseData: DoseInput & { dose_id: string }): Pro
     timestamp: doseData.timestamp,
     route: doseData.route_of_administration || doseData.route || 'oral',
     input_unit: doseData.input_unit,
+    ...(doseData.extras ? { extras: doseData.extras } : {}),
   })
   bumpRevision()
   void enqueuePersist(() => saveAll())
@@ -553,6 +629,7 @@ export async function importAllData(jsonStr: string): Promise<{ doses: number; d
     for (const ev of data.events) {
       const drugId = resolveEventDrugId(ev)
       if (!drugId) continue
+      const extras = extractDoseExtras(ev.extras)
       _engine.addDose({
         dose_id: ev.id || generateUUID(),
         drug_id: drugId,
@@ -560,6 +637,7 @@ export async function importAllData(jsonStr: string): Promise<{ doses: number; d
         timestamp: Number(ev.timeH) || 0,
         route: ev.route || 'oral',
         input_unit: ev.extras?.input_unit,
+        ...(extras ? { extras } : {}),
       })
       dosesImported++
     }

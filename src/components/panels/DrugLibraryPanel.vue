@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { VlButton, VlIcon, VlInput, VlScrollArea, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -33,7 +33,23 @@ const sourceOptions: SegmentOption<'all' | DrugSource>[] = [
   { value: 'journal', label: 'Journal' },
 ]
 
+const PAGE_SIZE = 80
 const expandedGroups = ref<Set<string>>(new Set(['hrt', 'custom']))
+const groupLimits = ref<Record<string, number>>({})
+
+watch([searchQuery, activeSource], () => {
+  groupLimits.value = {}
+})
+
+function visibleDrugs(src: string, drugs: DrugRecord[]): DrugRecord[] {
+  const limit = groupLimits.value[src] ?? PAGE_SIZE
+  return drugs.length > limit ? drugs.slice(0, limit) : drugs
+}
+
+function showMoreGroup(src: string) {
+  const cur = groupLimits.value[src] ?? PAGE_SIZE
+  groupLimits.value = { ...groupLimits.value, [src]: cur + PAGE_SIZE }
+}
 
 function isGroupExpanded(src: string): boolean {
   if (searchQuery.value.trim() || activeSource.value !== 'all') return true
@@ -75,7 +91,7 @@ function handlePickDrug(drug: DrugRecord) {
         shape="pill"
         prefix-icon="search"
         clearable
-        placeholder="搜索物质名称、ID、分组…"
+        placeholder="搜索中英文名称、别名、ID、分类…"
         style="flex: 1"
         @update:model-value="setSearch"
       />
@@ -121,7 +137,7 @@ function handlePickDrug(drug: DrugRecord) {
               <div class="tree-collapse-inner">
                 <div class="tree-children">
                   <button
-                    v-for="drug in cat.drugs"
+                    v-for="drug in visibleDrugs(cat.source, cat.drugs)"
                     :key="drug.drug_id"
                     type="button"
                     class="tree-row file-row shape-rect"
@@ -130,9 +146,21 @@ function handlePickDrug(drug: DrugRecord) {
                   >
                     <span class="active-bar shape-rect" />
                     <VlIcon name="pill" :size="13" class="drug-icon" />
-                    <span class="row-label">{{ drug.name }}</span>
-                    <span v-if="drug.group_id" class="group-tag shape-pill">{{ drug.group_id }}</span>
+                    <span class="row-label">
+                      {{ drug.name }}
+                      <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="zh-sub"> · {{ drug.zh_name }}</span>
+                    </span>
+                    <span v-if="drug.group_id || drug.category" class="group-tag shape-pill">{{ drug.group_id || drug.category }}</span>
                     <span class="unit-meta">{{ drug.dose_unit }}</span>
+                  </button>
+
+                  <button
+                    v-if="(groupLimits[cat.source] ?? PAGE_SIZE) < cat.drugs.length"
+                    type="button"
+                    class="load-more-row shape-rect"
+                    @click="showMoreGroup(cat.source)"
+                  >
+                    加载更多（剩余 {{ cat.drugs.length - (groupLimits[cat.source] ?? PAGE_SIZE) }} 项）
                   </button>
                 </div>
               </div>
@@ -367,5 +395,29 @@ function handlePickDrug(drug: DrugRecord) {
 .unit-meta {
   font-size: var(--ui-font-xs);
   color: var(--text-muted);
+}
+
+.zh-sub {
+  font-size: var(--ui-font-xs);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.load-more-row {
+  margin: 4px 8px 2px 22px;
+  height: 30px;
+  flex-shrink: 0;
+  font-size: var(--ui-font-xs);
+  font-weight: 700;
+  color: var(--accent-primary-text);
+  background-color: var(--bg-activity);
+  text-align: center;
+  transition: background-color 0.16s var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .load-more-row:hover {
+    background-color: var(--accent-primary-soft);
+  }
 }
 </style>

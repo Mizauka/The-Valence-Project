@@ -9,7 +9,9 @@ import {
   fromLocalDateTimeInputToHours,
   toLocalDateTimeInput,
 } from '../../composables/useDateTime'
-import { doseToMg, formatRouteLabel } from '../../engine'
+import { doseToMg, formatRouteLabel, type DoseExtras } from '../../engine'
+import { getWeightSync } from '../../services/engineStore'
+import DoseRouteExtrasFields from './DoseRouteExtrasFields.vue'
 
 withDefaults(
   defineProps<{
@@ -34,6 +36,7 @@ const activeDrug = computed(() =>
 
 const editAmount = ref('')
 const editRoute = ref('oral')
+const editExtras = ref<DoseExtras>({})
 const editDateTime = ref('')
 const confirmDelete = ref(false)
 
@@ -44,6 +47,7 @@ watch(
     if (!d) return
     editAmount.value = String(Number(d.display_amount.toFixed(4)))
     editRoute.value = d.route_of_administration || 'oral'
+    editExtras.value = d.extras ? { ...d.extras } : {}
     editDateTime.value = toLocalDateTimeInput(d.timestamp * 1000)
   },
   { immediate: true },
@@ -61,17 +65,26 @@ const activeUnit = computed(() => {
   return matched?.unit || activeDose.value?.display_unit || 'mg'
 })
 
+const isPatchRemoveRoute = computed(() => editRoute.value.toLowerCase() === 'patchremove')
+
 const canSave = computed(() => {
-  const amt = parseFloat(editAmount.value)
   const th = fromLocalDateTimeInputToHours(editDateTime.value)
-  return Boolean(activeDose.value) && Number.isFinite(amt) && amt > 0 && Number.isFinite(th)
+  if (!activeDose.value || !Number.isFinite(th)) return false
+  if (isPatchRemoveRoute.value) return true
+  const amt = parseFloat(editAmount.value)
+  if (Number.isFinite(amt) && amt > 0) return true
+  const rLow = editRoute.value.toLowerCase()
+  return (rLow === 'patchapply' || rLow === 'pellet') && (editExtras.value.release_rate_ug_day ?? 0) > 0
 })
 
 async function handleSave() {
   if (!canSave.value || !activeDose.value) return
   const density = activeDrug.value?.parameters.density_g_per_ml ?? 1.0
-  const amountMg = doseToMg(parseFloat(editAmount.value), activeUnit.value, density)
+  const rawAmt = parseFloat(editAmount.value)
+  const amt = isPatchRemoveRoute.value || !Number.isFinite(rawAmt) ? 0 : rawAmt
+  const amountMg = isPatchRemoveRoute.value ? 0 : doseToMg(amt, activeUnit.value, density, getWeightSync())
   const timeH = fromLocalDateTimeInputToHours(editDateTime.value)
+  const hasExtras = Object.keys(editExtras.value).length > 0
   await editDose({
     dose_id: activeDose.value.dose_id,
     drug_id: activeDose.value.drug_id,
@@ -79,6 +92,7 @@ async function handleSave() {
     timestamp: timeH,
     route_of_administration: editRoute.value,
     input_unit: activeUnit.value,
+    ...(hasExtras ? { extras: { ...editExtras.value } } : {}),
   })
   toast.success('已更新用药记录')
   closeMobileSubView()
@@ -110,7 +124,7 @@ async function handleDelete() {
 
       <div class="edit-body">
         <div class="grid-2">
-          <div class="flat-field">
+          <div v-if="!isPatchRemoveRoute" class="flat-field">
             <label class="flat-label">剂量 ({{ activeUnit }})</label>
             <div class="flat-input-box">
               <input
@@ -124,7 +138,7 @@ async function handleDelete() {
             </div>
           </div>
 
-          <div class="flat-field">
+          <div class="flat-field" :style="isPatchRemoveRoute ? 'grid-column: span 2' : ''">
             <label class="flat-label">给药途径</label>
             <VlSelect
               v-model="editRoute"
@@ -132,6 +146,13 @@ async function handleDelete() {
             />
           </div>
         </div>
+
+        <DoseRouteExtrasFields
+          v-model="editExtras"
+          :drug="activeDrug"
+          :route="editRoute"
+          :unit="activeUnit"
+        />
 
         <div class="flat-field">
           <label class="flat-label">用药时间（本地）</label>

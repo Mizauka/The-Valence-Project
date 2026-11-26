@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { VlIcon, VlScrollArea, VlSelect } from '@valance-ui/vue'
 import { usePlan, type PlanDose } from '../../composables/usePlan'
-import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
 import { useReminders } from '../../composables/useReminders'
@@ -51,10 +51,10 @@ const durationD = ref('7')
 
 const filteredDrugs = computed(() => {
   const q = drugSearch.value.trim().toLowerCase()
-  if (!q) return allDrugs.value.filter(d => d.source === 'hrt' || d.source === 'custom').slice(0, 12)
+  if (!q) return allDrugs.value.filter(d => d.source === 'hrt' || d.source === 'custom').slice(0, 18)
   return allDrugs.value
-    .filter(d => d.name.toLowerCase().includes(q) || d.drug_id.toLowerCase().includes(q))
-    .slice(0, 18)
+    .filter(d => matchesDrugQuery(d, q))
+    .slice(0, 24)
 })
 
 const activeUnit = computed(() => {

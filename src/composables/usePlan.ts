@@ -6,6 +6,7 @@ import {
   addDosesBatch,
   engineRevision,
   getDrugById,
+  getWeightSync,
   loadPlansStorage,
   savePlansStorage,
 } from '../services/engineStore'
@@ -172,7 +173,7 @@ export function usePlan() {
       if (dose.interval_h <= 0 || dose.duration_d <= 0 || dose.dose_amount <= 0) continue
       const drug = await getDrugById(dose.drug_id)
       const density = drug?.parameters.density_g_per_ml ?? 1.0
-      const amountMg = doseToMg(dose.dose_amount, dose.dose_unit || 'mg', density)
+      const amountMg = doseToMg(dose.dose_amount, dose.dose_unit || 'mg', density, getWeightSync())
       const numDoses = Math.max(1, Math.floor((dose.duration_d * 24) / dose.interval_h))
 
       for (let i = 0; i < numDoses; i++) {
