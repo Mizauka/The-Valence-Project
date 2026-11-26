@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount } from 'vue'
 import {
   VlPushDrawer,
+  VlSnapPager,
   VlSplitPane,
   VlScrollArea,
   VlSegmentedControl,
@@ -70,17 +71,13 @@ const mobileRecordsOptions: SegmentOption<MobileRecordsSubTab>[] = [
 ]
 
 // Preset 1: Seamless horizontal pure slide when switching the 3 mobile dock tabs
-const dockTransitionName = computed(() =>
-  mobileTabDirection.value === 'left' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
+const mobileDockDirection = computed<'next' | 'prev'>(() =>
+  mobileTabDirection.value === 'left' ? 'next' : 'prev',
 )
 
 // Preset 3 (Vertical): Directional slide + fade when switching mobile push-drawer sidebar views
 const mobileDrawerTransitionName = computed(() =>
   mobileDrawerSection.value === 'settings' ? 'vl-slide-fade-v-next' : 'vl-slide-fade-v-prev',
-)
-
-const recordsSubTransition = computed(() =>
-  mobileRecordsSubTab.value === 'plans' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
 )
 
 const mobileDrawerWidth = computed(() =>
@@ -160,43 +157,56 @@ onBeforeUnmount(() => {
       引擎初始化失败：{{ error }}
     </div>
 
-    <!-- Animated 3-Tab Content Stage (Preset 1: Seamless Horizontal Pure Slide) -->
+    <!-- Animated 3-Tab Content Stage (2-Slot 120Hz Native Scroll Transition on Touch) -->
     <div class="mobile-content-stage shape-rect">
-      <Transition :name="dockTransitionName">
-        <!-- Tab 1: Concentration Curve -->
-        <div v-if="mobileTab === 'curve'" key="tab-curve" class="mobile-tab-view">
-          <VlScrollArea class="mobile-scroll">
-            <div class="mobile-tab-pad">
-              <CurveWorkspace />
+      <VlSnapPager
+        :model-value="mobileTab"
+        :pages="['curve', 'records', 'calibration']"
+        :direction="mobileDockDirection"
+        aria-label="主界面分页"
+      >
+        <template #default="{ pageId }">
+          <!-- Tab 1: Concentration Curve -->
+          <div v-if="pageId === 'curve'" class="mobile-tab-view">
+            <VlScrollArea class="mobile-scroll">
+              <div class="mobile-tab-pad">
+                <CurveWorkspace />
+              </div>
+            </VlScrollArea>
+          </div>
+
+          <!-- Tab 2: Records (Dose History | Medication Plans) -->
+          <div v-else-if="pageId === 'records'" class="mobile-tab-view">
+            <div class="mobile-sub-switcher shape-rect">
+              <VlSegmentedControl
+                v-model="mobileRecordsSubTab"
+                :options="mobileRecordsOptions"
+                size="md"
+                surface="activity"
+                full-width
+                aria-label="切换记录或方案"
+              />
             </div>
-          </VlScrollArea>
-        </div>
-
-        <!-- Tab 2: Records (Dose History | Medication Plans) -->
-        <div v-else-if="mobileTab === 'records'" key="tab-records" class="mobile-tab-view">
-          <div class="mobile-sub-switcher shape-rect">
-            <VlSegmentedControl
-              v-model="mobileRecordsSubTab"
-              :options="mobileRecordsOptions"
-              size="md"
-              surface="activity"
-              full-width
-              aria-label="切换记录或方案"
-            />
+            <div class="mobile-panel-body">
+              <VlSnapPager
+                :model-value="mobileRecordsSubTab"
+                :pages="['history', 'plans']"
+                aria-label="记录与方案分页"
+              >
+                <template #default="{ pageId: subId }">
+                  <DoseHistoryPanel v-if="subId === 'history'" hide-header />
+                  <PlanListPanel v-else hide-header />
+                </template>
+              </VlSnapPager>
+            </div>
           </div>
-          <div class="mobile-panel-body">
-            <Transition :name="recordsSubTransition">
-              <DoseHistoryPanel v-if="mobileRecordsSubTab === 'history'" key="rec-history" hide-header />
-              <PlanListPanel v-else key="rec-plans" hide-header />
-            </Transition>
-          </div>
-        </div>
 
-        <!-- Tab 3: Blood Lab Calibration -->
-        <div v-else key="tab-calibration" class="mobile-tab-view">
-          <RightPanel hide-header calibration-only />
-        </div>
-      </Transition>
+          <!-- Tab 3: Blood Lab Calibration -->
+          <div v-else class="mobile-tab-view">
+            <RightPanel hide-header calibration-only />
+          </div>
+        </template>
+      </VlSnapPager>
 
       <!-- Floating Fixed-Width 3-Item Capsule Tab Dock -->
       <MobileTabDock />
