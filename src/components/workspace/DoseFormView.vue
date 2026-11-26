@@ -319,7 +319,7 @@ async function handleSavePlanPreset() {
           <VlSegmentedControl
             v-model="activeSource"
             :options="sourceOptions"
-            size="sm"
+            size="md"
             surface="activity"
             full-width
           />
