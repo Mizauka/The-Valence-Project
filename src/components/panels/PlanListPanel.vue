@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { VlIcon, VlScrollArea } from '@valance-ui/vue'
 import { usePlan, type Plan } from '../../composables/usePlan'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
@@ -59,14 +58,14 @@ async function handleDelete(plan: Plan) {
     <div v-if="!hideHeader" class="panel-header shape-rect">
       <span class="panel-title">周期用药方案</span>
       <button type="button" class="head-pill shape-pill" @click="handleCreateNew">
-        <IconGlyph name="plus" :size="11" />
+        <VlIcon name="plus" :size="11" />
         <span>新建</span>
       </button>
     </div>
 
     <div class="search-bar-row shape-rect">
       <div class="flat-input-box pill" style="flex: 1">
-        <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
+        <VlIcon name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
         <input
           type="text"
           class="flat-input"
@@ -81,7 +80,7 @@ async function handleDelete(plan: Plan) {
           title="清空搜索"
           @click="setSearch('')"
         >
-          <IconGlyph name="close" :size="9" />
+          <VlIcon name="close" :size="9" />
         </button>
       </div>
     </div>
@@ -91,7 +90,7 @@ async function handleDelete(plan: Plan) {
       <span class="context-meta">{{ plans.length }} 个</span>
     </div>
 
-    <CustomScrollArea class="pane-scroll">
+    <VlScrollArea class="pane-scroll">
       <div class="pane-list-inner">
         <div v-if="!groupedPlans.length" class="pane-empty">
           <div class="empty-dot shape-circle" />
@@ -117,7 +116,7 @@ async function handleDelete(plan: Plan) {
                 <div class="plan-title-row">
                   <strong class="plan-name">{{ p.name || '未命名方案' }}</strong>
                   <span v-if="p.reminder?.enabled" class="plan-rem-badge shape-pill">
-                    <IconGlyph name="bell" :size="10" />
+                    <VlIcon name="bell" :size="10" />
                     <span>{{ p.reminder.time }}</span>
                   </span>
                 </div>
@@ -130,7 +129,7 @@ async function handleDelete(plan: Plan) {
                   title="应用该方案到记录"
                   @click="handleApply(p)"
                 >
-                  <IconGlyph name="play" :size="12" />
+                  <VlIcon name="play" :size="12" />
                 </button>
                 <button
                   type="button"
@@ -138,14 +137,14 @@ async function handleDelete(plan: Plan) {
                   title="删除方案"
                   @click="handleDelete(p)"
                 >
-                  <IconGlyph name="trash" :size="12" />
+                  <VlIcon name="trash" :size="12" />
                 </button>
               </div>
             </div>
           </section>
         </div>
       </div>
-    </CustomScrollArea>
+    </VlScrollArea>
   </div>
 </template>
 
@@ -369,27 +368,28 @@ async function handleDelete(plan: Plan) {
 .mini-action {
   width: 26px;
   height: 26px;
-  border-radius: 0%;
+  border-radius: 0px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: var(--bg-chip);
   color: var(--text-secondary);
   transition:
-    border-radius 0.28s var(--ease-nonlinear),
-    background-color 0.18s var(--ease-nonlinear),
-    color 0.18s var(--ease-nonlinear);
+    border-radius 0.32s var(--ease-m3-spatial-fast),
+    transform 0.24s var(--ease-m3-spatial-fast),
+    background-color 0.18s var(--ease-m3-effects),
+    color 0.18s var(--ease-m3-effects);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .mini-action.apply:hover {
-    border-radius: 50%;
+    border-radius: 13px;
     background-color: var(--accent-primary);
     color: var(--accent-primary-ink);
   }
 
   .mini-action.del:hover {
-    border-radius: 50%;
+    border-radius: 13px;
     background-color: var(--accent-danger);
     color: var(--accent-danger-ink);
   }

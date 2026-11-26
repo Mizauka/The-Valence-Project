@@ -12,8 +12,7 @@ import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
 import { formatCompactDateTime } from '../../composables/useDateTime'
-import IconGlyph from '../ui/IconGlyph.vue'
-import SlidingSegmentedControl, { type SegmentOption } from '../ui/SlidingSegmentedControl.vue'
+import { VlEmptyState, VlIcon, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 
 export type TimeWindow = 'day' | 'week' | 'month' | 'all'
 
@@ -839,7 +838,7 @@ onBeforeUnmount(() => {
   <section class="vchart-root shape-rect" data-chart-interactive>
     <!-- Top Control Strip -->
     <div class="vchart-toolbar shape-rect">
-      <SlidingSegmentedControl
+      <VlSegmentedControl
         v-model="timeWindow"
         :options="windowOptions"
         size="md"
@@ -855,7 +854,7 @@ onBeforeUnmount(() => {
           title="恢复预设时间窗口（双击图表也可重置）"
           @click="resetZoom"
         >
-          <IconGlyph name="reset" :size="12" />
+          <VlIcon name="reset" :size="12" />
           <span>重置视图</span>
         </button>
 
@@ -865,7 +864,7 @@ onBeforeUnmount(() => {
           title="刷新仿真曲线"
           @click="handleRefresh"
         >
-          <IconGlyph name="refresh" :size="14" />
+          <VlIcon name="refresh" :size="14" />
         </button>
 
         <div class="export-wrap">
@@ -876,7 +875,7 @@ onBeforeUnmount(() => {
             title="导出曲线数据"
             @click="exportMenuOpen = !exportMenuOpen"
           >
-            <IconGlyph name="download" :size="14" />
+            <VlIcon name="download" :size="14" />
           </button>
 
           <div v-if="exportMenuOpen" class="export-popover shape-rect">
@@ -1114,18 +1113,17 @@ onBeforeUnmount(() => {
       </svg>
 
       <!-- Empty State -->
-      <div v-else-if="!sim.loading.value" class="vchart-empty">
-        <div class="empty-mark" aria-hidden="true">
-          <span class="mark-outer shape-circle" />
-          <span class="mark-core shape-circle" />
-        </div>
-        <div class="empty-title">{{ sim.error.value || '暂无血药浓度曲线' }}</div>
-        <div class="empty-desc">添加任意用药记录后，系统将实时计算并绘制药代动力学曲线。</div>
-        <button type="button" class="flat-btn primary" @click="openAddDoseTab()">
-          <IconGlyph name="plus" :size="14" />
-          <span>添加第一条用药记录</span>
-        </button>
-      </div>
+      <VlEmptyState
+        v-else-if="!sim.loading.value"
+        shape="clover-4"
+        :morph-shapes="['clover-4', 'cookie-7', 'flower', 'puffy']"
+        icon="curve"
+        :title="sim.error.value || '暂无血药浓度曲线'"
+        description="添加任意用药记录后，系统将实时计算并绘制药代动力学曲线。"
+        cta-label="添加第一条用药记录"
+        cta-icon="plus"
+        @action="openAddDoseTab()"
+      />
     </div>
 
     <!-- Minimal Flat Geometric Overview Scrubber (replaces clunky ECharts slider!) -->
@@ -1223,28 +1221,28 @@ onBeforeUnmount(() => {
 .toolbar-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 0%;
+  border-radius: 0px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: var(--bg-chip);
   color: var(--text-secondary);
   transition:
-    border-radius 0.3s var(--ease-nonlinear),
-    background-color 0.2s var(--ease-nonlinear),
-    color 0.2s var(--ease-nonlinear);
+    border-radius 0.22s var(--ease-decel),
+    background-color 0.14s var(--ease-decel),
+    color 0.14s var(--ease-decel);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .toolbar-icon-btn:hover {
-    border-radius: 50%;
+    border-radius: 14px;
     background-color: var(--accent-primary);
     color: var(--accent-primary-ink);
   }
 }
 
 .toolbar-icon-btn.active {
-  border-radius: 50%;
+  border-radius: 14px;
   background-color: var(--accent-secondary);
   color: var(--accent-secondary-ink);
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
+import { VlIcon } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
@@ -78,16 +78,16 @@ async function handleDelete() {
 
       <div class="head-actions">
         <button type="button" class="flat-btn primary" @click="openAddDoseTab(drug.drug_id)">
-          <IconGlyph name="plus" :size="13" />
+          <VlIcon name="plus" :size="13" />
           <span>记录此药物</span>
         </button>
         <template v-if="drug.source === 'custom'">
           <button type="button" class="flat-btn secondary" @click="openCustomDrugTab(drug)">
-            <IconGlyph name="edit" :size="13" />
+            <VlIcon name="edit" :size="13" />
             <span>编辑</span>
           </button>
           <button type="button" class="flat-btn danger" @click="handleDelete">
-            <IconGlyph name="trash" :size="13" />
+            <VlIcon name="trash" :size="13" />
             <span>{{ confirmDel ? '确认删除' : '删除' }}</span>
           </button>
         </template>

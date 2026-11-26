@@ -7,11 +7,17 @@ export default defineConfig(({ mode }) => ({
   base: mode === 'production' ? '/The-Valence-Project/' : '/',
   server: {
     host: true,
+    port: 5175,
+    allowedHosts: true,
   },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
+    dedupe: ['vue'],
+  },
+  optimizeDeps: {
+    exclude: ['@valance-ui/vue'],
   },
   build: {
     chunkSizeWarningLimit: 500,

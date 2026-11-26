@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
-import SlidingSegmentedControl, { type SegmentOption } from '../ui/SlidingSegmentedControl.vue'
+import { VlButton, VlIcon, VlInput, VlScrollArea, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import type { DrugRecord, DrugSource } from '../../engine'
@@ -59,43 +57,35 @@ function handlePickDrug(drug: DrugRecord) {
   <div class="sidebar-pane shape-rect">
     <div v-if="!hideHeader" class="panel-header shape-rect">
       <span class="panel-title">物质参数库</span>
-      <button
-        type="button"
-        class="head-pill secondary shape-pill"
+      <VlButton
+        size="xs"
+        variant="secondary"
+        shape="morph"
+        icon="plus"
         title="创建自定义物质"
         @click="openCustomDrugTab(null)"
       >
-        <IconGlyph name="plus" :size="11" />
-        <span>自定义</span>
-      </button>
+        自定义
+      </VlButton>
     </div>
 
     <div class="search-bar-row shape-rect">
-      <div class="flat-input-box pill" style="flex: 1">
-        <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text)" />
-        <input
-          type="text"
-          class="flat-input"
-          placeholder="搜索物质名称、ID、分组…"
-          :value="searchQuery"
-          @input="setSearch(($event.target as HTMLInputElement).value)"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="clear-dot shape-circle"
-          @click="setSearch('')"
-        >
-          <IconGlyph name="close" :size="9" />
-        </button>
-      </div>
+      <VlInput
+        :model-value="searchQuery"
+        shape="pill"
+        prefix-icon="search"
+        clearable
+        placeholder="搜索物质名称、ID、分组…"
+        style="flex: 1"
+        @update:model-value="setSearch"
+      />
     </div>
 
     <div class="seg-bar shape-rect">
-      <SlidingSegmentedControl
+      <VlSegmentedControl
         :model-value="activeSource"
         :options="sourceOptions"
-        size="sm"
+        size="md"
         surface="surface"
         full-width
         aria-label="筛选物质来源"
@@ -103,7 +93,7 @@ function handlePickDrug(drug: DrugRecord) {
       />
     </div>
 
-    <CustomScrollArea class="pane-scroll">
+    <VlScrollArea class="pane-scroll">
       <div class="pane-list-inner">
         <div v-if="!categories.length" class="pane-empty">
           <div class="empty-title">未找到匹配的物质</div>
@@ -118,10 +108,10 @@ function handlePickDrug(drug: DrugRecord) {
               @click="toggleGroup(cat.source)"
             >
               <span class="chevron" :class="{ rotated: isGroupExpanded(cat.source) }">
-                <IconGlyph name="chevron-right" :size="13" />
+                <VlIcon name="chevron-right" :size="13" />
               </span>
               <span class="folder-icon">
-                <IconGlyph :name="isGroupExpanded(cat.source) ? 'folder-open' : 'folder'" :size="14" />
+                <VlIcon :name="isGroupExpanded(cat.source) ? 'folder-open' : 'folder'" :size="14" />
               </span>
               <span class="row-label">{{ cat.label }}</span>
               <span class="count-pill shape-pill">{{ cat.drugs.length }}</span>
@@ -139,7 +129,7 @@ function handlePickDrug(drug: DrugRecord) {
                     @click="handlePickDrug(drug)"
                   >
                     <span class="active-bar shape-rect" />
-                    <IconGlyph name="pill" :size="13" class="drug-icon" />
+                    <VlIcon name="pill" :size="13" class="drug-icon" />
                     <span class="row-label">{{ drug.name }}</span>
                     <span v-if="drug.group_id" class="group-tag shape-pill">{{ drug.group_id }}</span>
                     <span class="unit-meta">{{ drug.dose_unit }}</span>
@@ -150,7 +140,7 @@ function handlePickDrug(drug: DrugRecord) {
           </div>
         </div>
       </div>
-    </CustomScrollArea>
+    </VlScrollArea>
   </div>
 </template>
 

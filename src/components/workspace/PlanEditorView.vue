@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { VlIcon, VlScrollArea, VlSelect } from '@valance-ui/vue'
 import { usePlan, type PlanDose } from '../../composables/usePlan'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -115,7 +114,7 @@ function handleCancel() {
       <div class="head-actions">
         <button type="button" class="flat-btn" @click="handleCancel">取消</button>
         <button type="button" class="flat-btn primary" @click="handleSave">
-          <IconGlyph name="check" :size="13" />
+          <VlIcon name="check" :size="13" />
           <span>保存方案</span>
         </button>
       </div>
@@ -155,7 +154,7 @@ function handleCancel() {
           <div v-if="editingPlan.reminder" class="reminder-card shape-rect">
             <div class="reminder-top">
               <span class="reminder-title">
-                <IconGlyph name="bell" :size="13" />
+                <VlIcon name="bell" :size="13" />
                 <span>PWA 定时用药提醒</span>
               </span>
               <button
@@ -207,7 +206,7 @@ function handleCancel() {
                 </small>
               </div>
               <button type="button" class="del-btn" @click="removeDoseFromPlan(idx)">
-                <IconGlyph name="trash" :size="13" />
+                <VlIcon name="trash" :size="13" />
               </button>
             </div>
           </div>
@@ -220,7 +219,7 @@ function handleCancel() {
         <div class="box-head">向方案添加药物</div>
         <div class="box-body">
           <div class="flat-input-box pill">
-            <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
+            <VlIcon name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
             <input
               type="text"
               class="flat-input"
@@ -235,11 +234,11 @@ function handleCancel() {
               title="清空搜索"
               @click="drugSearch = ''"
             >
-              <IconGlyph name="close" :size="9" />
+              <VlIcon name="close" :size="9" />
             </button>
           </div>
 
-          <CustomScrollArea class="mini-drug-scroll shape-rect">
+          <VlScrollArea class="mini-drug-scroll shape-rect">
             <div class="mini-drug-list">
               <div v-if="!filteredDrugs.length" class="mini-drug-empty">未找到匹配的药物</div>
               <button
@@ -255,7 +254,7 @@ function handleCancel() {
                 <small class="mini-drug-unit">{{ drug.dose_unit }}</small>
               </button>
             </div>
-          </CustomScrollArea>
+          </VlScrollArea>
 
           <template v-if="selectedDrug">
             <div class="grid-2">
@@ -276,17 +275,10 @@ function handleCancel() {
 
               <div class="flat-field">
                 <label class="flat-label">途径</label>
-                <div class="flat-input-box">
-                  <select
-                    class="flat-select"
-                    :value="doseRoute"
-                    @change="doseRoute = ($event.target as HTMLSelectElement).value"
-                  >
-                    <option v-for="r in selectedDrug.routes" :key="r.route" :value="r.route">
-                      {{ formatRouteLabel(r.route) }}
-                    </option>
-                  </select>
-                </div>
+                <VlSelect
+                  v-model="doseRoute"
+                  :options="selectedDrug.routes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                />
               </div>
             </div>
 
@@ -327,7 +319,7 @@ function handleCancel() {
               :disabled="!doseAmount || parseFloat(doseAmount) <= 0"
               @click="addItem"
             >
-              <IconGlyph name="plus" :size="13" />
+              <VlIcon name="plus" :size="13" />
               <span>加入 {{ selectedDrug.name }}</span>
             </button>
           </template>
@@ -338,7 +330,7 @@ function handleCancel() {
     <div v-if="inSheet" class="sheet-footer-actions">
       <button type="button" class="flat-btn" style="flex: 1" @click="handleCancel">取消</button>
       <button type="button" class="flat-btn primary" style="flex: 1.6" @click="handleSave">
-        <IconGlyph name="check" :size="13" />
+        <VlIcon name="check" :size="13" />
         <span>保存方案</span>
       </button>
     </div>
@@ -440,17 +432,20 @@ function handleCancel() {
 .del-btn {
   width: 26px;
   height: 26px;
-  border-radius: 0%;
+  border-radius: 0px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  transition: border-radius 0.25s var(--ease-nonlinear), background-color 0.16s ease, color 0.16s ease;
+  transition:
+    border-radius 0.3s var(--ease-m3-spatial-fast),
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .del-btn:hover {
-    border-radius: 50%;
+    border-radius: 13px;
     background-color: var(--accent-danger);
     color: var(--accent-danger-ink);
   }

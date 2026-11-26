@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
+import { VlIcon, VlSelect } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
@@ -129,7 +129,7 @@ async function handleSave() {
       <div class="head-actions">
         <button type="button" class="flat-btn" @click="closeTab('custom-drug')">取消</button>
         <button type="button" class="flat-btn primary" :disabled="!canSave" @click="handleSave">
-          <IconGlyph name="check" :size="13" />
+          <VlIcon name="check" :size="13" />
           <span>保存物质</span>
         </button>
       </div>
@@ -152,68 +152,56 @@ async function handleSave() {
       <div class="grid-2">
         <div class="flat-field">
           <label class="flat-label">房室模型</label>
-          <div class="flat-input-box">
-            <select
-              class="flat-select"
-              :value="modelType"
-              @change="modelType = ($event.target as HTMLSelectElement).value as ModelType"
-            >
-              <option value="one_compartment">一室模型 (Bateman)</option>
-              <option value="two_compartment">二室模型 (精确特征根)</option>
-            </select>
-          </div>
+          <VlSelect
+            v-model="modelType"
+            :options="[
+              { value: 'one_compartment', label: '一室模型 (Bateman)' },
+              { value: 'two_compartment', label: '二室模型 (精确特征根)' },
+            ]"
+          />
         </div>
 
         <div class="flat-field">
           <label class="flat-label">默认给药途径</label>
-          <div class="flat-input-box">
-            <select
-              class="flat-select"
-              :value="route"
-              @change="route = ($event.target as HTMLSelectElement).value"
-            >
-              <option value="oral">口服</option>
-              <option value="sublingual">舌下</option>
-              <option value="injection">注射</option>
-              <option value="gel">凝胶</option>
-              <option value="transdermal">透皮</option>
-              <option value="rectal">直肠</option>
-            </select>
-          </div>
+          <VlSelect
+            v-model="route"
+            :options="[
+              { value: 'oral', label: '口服' },
+              { value: 'sublingual', label: '舌下' },
+              { value: 'injection', label: '注射' },
+              { value: 'gel', label: '凝胶' },
+              { value: 'transdermal', label: '透皮' },
+              { value: 'rectal', label: '直肠' },
+            ]"
+          />
         </div>
       </div>
 
       <div class="grid-2">
         <div class="flat-field">
           <label class="flat-label">剂量单位</label>
-          <div class="flat-input-box">
-            <select
-              class="flat-select"
-              :value="doseUnit"
-              @change="doseUnit = ($event.target as HTMLSelectElement).value"
-            >
-              <option value="mg">mg</option>
-              <option value="µg">µg</option>
-              <option value="g">g</option>
-              <option value="mL">mL</option>
-            </select>
-          </div>
+          <VlSelect
+            v-model="doseUnit"
+            :options="[
+              { value: 'mg', label: 'mg' },
+              { value: 'µg', label: 'µg' },
+              { value: 'g', label: 'g' },
+              { value: 'mL', label: 'mL' },
+            ]"
+          />
         </div>
 
         <div class="flat-field">
           <label class="flat-label">血药浓度单位</label>
-          <div class="flat-input-box">
-            <select
-              class="flat-select"
-              :value="displayUnit"
-              @change="displayUnit = ($event.target as HTMLSelectElement).value"
-            >
-              <option value="pg/mL">pg/mL</option>
-              <option value="ng/mL">ng/mL</option>
-              <option value="µg/mL">µg/mL</option>
-              <option value="mg/L">mg/L</option>
-            </select>
-          </div>
+          <VlSelect
+            v-model="displayUnit"
+            :options="[
+              { value: 'pg/mL', label: 'pg/mL' },
+              { value: 'ng/mL', label: 'ng/mL' },
+              { value: 'µg/mL', label: 'µg/mL' },
+              { value: 'mg/L', label: 'mg/L' },
+            ]"
+          />
         </div>
       </div>
 
@@ -284,7 +272,7 @@ async function handleSave() {
       <div v-if="inSheet" class="sheet-actions">
         <button type="button" class="flat-btn" style="flex: 1" @click="closeTab('custom-drug')">取消</button>
         <button type="button" class="flat-btn primary" style="flex: 1.6" :disabled="!canSave" @click="handleSave">
-          <IconGlyph name="check" :size="13" />
+          <VlIcon name="check" :size="13" />
           <span>保存物质</span>
         </button>
       </div>

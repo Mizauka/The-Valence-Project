@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
-import { useThemeMode } from '../../composables/useThemeMode'
+import { VlIcon, VlPalettePicker, VlScrollArea, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
+import { useThemeMode, type ThemePreference, type AccentScheme } from '../../composables/useThemeMode'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useSettingsData } from '../../composables/useSettingsData'
@@ -21,6 +20,8 @@ const {
   themePreference,
   resolvedTheme,
   accentScheme,
+  activeLightBgHex,
+  activeDarkBgHex,
   setThemePreference,
   setAccentScheme,
 } = useThemeMode()
@@ -59,6 +60,17 @@ const {
 
 const confirmClearAll = ref(false)
 
+const themeOptions: SegmentOption<ThemePreference>[] = [
+  { value: 'system', label: '系统' },
+  { value: 'light', label: '亮色' },
+  { value: 'dark', label: '暗色' },
+]
+
+const accentOptions: SegmentOption<AccentScheme>[] = [
+  { value: 'default', label: '默认' },
+  { value: 'swapped', label: '对调' },
+]
+
 async function handleClearAllRecords() {
   if (!confirmClearAll.value) {
     confirmClearAll.value = true
@@ -78,42 +90,23 @@ async function handleClearAllRecords() {
       <span class="panel-badge shape-pill">PREFERENCES</span>
     </div>
 
-    <CustomScrollArea class="settings-scroll">
+    <VlScrollArea class="settings-scroll">
       <div class="settings-body">
         <!-- Theme Mode -->
         <section class="setting-item">
           <div class="item-head">
             <span class="item-label">外观模式</span>
             <span class="item-meta">
-              {{ resolvedTheme === 'light' ? '#FAF7F2' : '#273033' }}
+              {{ resolvedTheme === 'light' ? activeLightBgHex : activeDarkBgHex }}
             </span>
           </div>
-          <div class="seg-row three">
-            <button
-              type="button"
-              class="seg-option"
-              :class="{ active: themePreference === 'system' }"
-              @click="setThemePreference('system', $event)"
-            >
-              系统
-            </button>
-            <button
-              type="button"
-              class="seg-option"
-              :class="{ active: themePreference === 'light' }"
-              @click="setThemePreference('light', $event)"
-            >
-              亮色
-            </button>
-            <button
-              type="button"
-              class="seg-option"
-              :class="{ active: themePreference === 'dark' }"
-              @click="setThemePreference('dark', $event)"
-            >
-              暗色
-            </button>
-          </div>
+          <VlSegmentedControl
+            :model-value="themePreference"
+            :options="themeOptions"
+            variant="morph-grid"
+            aria-label="外观模式"
+            @select="(val, ev) => setThemePreference(val, ev)"
+          />
         </section>
 
         <!-- Accent Swap -->
@@ -124,24 +117,18 @@ async function handleClearAllRecords() {
               {{ accentScheme === 'default' ? '主橘 · 辅青' : '主青 · 辅橘' }}
             </span>
           </div>
-          <div class="seg-row">
-            <button
-              type="button"
-              class="seg-option"
-              :class="{ active: accentScheme === 'default' }"
-              @click="setAccentScheme('default', $event)"
-            >
-              默认
-            </button>
-            <button
-              type="button"
-              class="seg-option"
-              :class="{ active: accentScheme === 'swapped' }"
-              @click="setAccentScheme('swapped', $event)"
-            >
-              对调
-            </button>
-          </div>
+          <VlSegmentedControl
+            :model-value="accentScheme"
+            :options="accentOptions"
+            variant="morph-grid"
+            aria-label="主题色对调"
+            @select="(val, ev) => setAccentScheme(val, ev)"
+          />
+        </section>
+
+        <!-- Color Palette / Monet / Pride -->
+        <section class="setting-item">
+          <VlPalettePicker compact />
         </section>
 
         <!-- Body Weight -->
@@ -192,7 +179,7 @@ async function handleClearAllRecords() {
               class="flat-btn primary"
               @click="requestNotificationPermission"
             >
-              <IconGlyph name="bell" :size="13" />
+              <VlIcon name="bell" :size="13" />
               <span>{{ notificationPermission === 'granted' ? '通知已启用' : '开启提醒通知' }}</span>
             </button>
 
@@ -211,7 +198,7 @@ async function handleClearAllRecords() {
             class="flat-btn"
             @click="promptInstallPWA"
           >
-            <IconGlyph name="download" :size="13" />
+            <VlIcon name="download" :size="13" />
             <span>安装 Valence 到桌面 / 主屏幕</span>
           </button>
 
@@ -233,7 +220,7 @@ async function handleClearAllRecords() {
             <span class="item-meta">{{ savedDirName ? (dirPermissionGranted ? '已授权' : '待授权') : 'OPFS' }}</span>
           </div>
           <button type="button" class="flat-btn secondary" @click="syncToFolder">
-            <IconGlyph name="folder-open" :size="13" />
+            <VlIcon name="folder-open" :size="13" />
             <span>选择同步文件夹</span>
           </button>
           <button
@@ -257,11 +244,11 @@ async function handleClearAllRecords() {
           </div>
           <div class="seg-row">
             <button type="button" class="flat-btn primary" :disabled="exporting" @click="doExport">
-              <IconGlyph name="download" :size="13" />
+              <VlIcon name="download" :size="13" />
               <span>{{ exporting ? '导出中…' : '导出' }}</span>
             </button>
             <button type="button" class="flat-btn" :disabled="importing" @click="triggerImport">
-              <IconGlyph name="upload" :size="13" />
+              <VlIcon name="upload" :size="13" />
               <span>{{ importing ? '导入中…' : '导入' }}</span>
             </button>
             <input
@@ -292,7 +279,7 @@ async function handleClearAllRecords() {
               :disabled="doses.length === 0"
               @click="handleClearAllRecords"
             >
-              <IconGlyph name="trash" :size="13" />
+              <VlIcon name="trash" :size="13" />
               <span>确认清空全部</span>
             </button>
           </div>
@@ -304,7 +291,7 @@ async function handleClearAllRecords() {
             :disabled="doses.length === 0"
             @click="handleClearAllRecords"
           >
-            <IconGlyph name="trash" :size="13" />
+            <VlIcon name="trash" :size="13" />
             <span>删除所有用药记录</span>
           </button>
 
@@ -320,12 +307,12 @@ async function handleClearAllRecords() {
             <span class="item-meta">双击滑块也可重置</span>
           </div>
           <button type="button" class="flat-btn secondary" @click="resetSplitLayout">
-            <IconGlyph name="reset" :size="13" />
+            <VlIcon name="reset" :size="13" />
             <span>{{ isDual ? '恢复 4 / 6 默认比例' : '恢复默认三栏比例' }}</span>
           </button>
         </section>
       </div>
-    </CustomScrollArea>
+    </VlScrollArea>
   </div>
 </template>
 

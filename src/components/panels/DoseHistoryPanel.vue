@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { VlIcon, VlScrollArea } from '@valance-ui/vue'
 import { useDoseHistory, type DoseGroup } from '../../composables/useDoseHistory'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { formatDoseAmount, formatRouteLabel } from '../../engine'
@@ -73,14 +72,14 @@ function handleListScroll(el: HTMLElement) {
         title="记录新用药"
         @click="openAddDoseTab()"
       >
-        <IconGlyph name="plus" :size="11" />
+        <VlIcon name="plus" :size="11" />
         <span>记录</span>
       </button>
     </div>
 
     <div class="search-bar-row shape-rect">
       <div class="flat-input-box pill" style="flex: 1">
-        <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text)" />
+        <VlIcon name="search" :size="13" style="color: var(--accent-primary-text)" />
         <input
           type="text"
           class="flat-input"
@@ -94,7 +93,7 @@ function handleListScroll(el: HTMLElement) {
           class="clear-dot shape-circle"
           @click="setSearch('')"
         >
-          <IconGlyph name="close" :size="9" />
+          <VlIcon name="close" :size="9" />
         </button>
       </div>
     </div>
@@ -104,7 +103,7 @@ function handleListScroll(el: HTMLElement) {
       <span class="context-meta">{{ doses.length }} 条</span>
     </div>
 
-    <CustomScrollArea class="pane-scroll" @scroll="handleListScroll">
+    <VlScrollArea class="pane-scroll" @scroll="handleListScroll">
       <div class="pane-list-inner">
         <div v-if="!visibleGroups.length" class="pane-empty">
           <div class="empty-dot shape-circle" />
@@ -137,7 +136,7 @@ function handleListScroll(el: HTMLElement) {
                     {{ formatDoseAmount(d.display_amount) }} {{ d.display_unit }} · {{ formatRouteLabel(d.route_of_administration) }}
                   </small>
                 </span>
-                <IconGlyph name="chevron-right" :size="12" class="row-arrow" />
+                <VlIcon name="chevron-right" :size="12" class="row-arrow" />
               </button>
             </div>
           </section>
@@ -152,7 +151,7 @@ function handleListScroll(el: HTMLElement) {
           </button>
         </div>
       </div>
-    </CustomScrollArea>
+    </VlScrollArea>
   </div>
 </template>
 

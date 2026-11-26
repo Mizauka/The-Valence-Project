@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@valance-ui/vue':
+        specifier: link:../ValanceUI/packages/vue
+        version: link:../ValanceUI/packages/vue
       vue:
         specifier: ^3.5.32
         version: 3.5.34(typescript@6.0.3)

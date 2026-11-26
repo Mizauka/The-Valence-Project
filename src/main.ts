@@ -1,4 +1,6 @@
 import { createApp } from 'vue'
+import '@valance-ui/vue/style.css'
+import '@valance-ui/vue/workbench.css'
 import './styles/tokens.css'
 import App from './App.vue'
 

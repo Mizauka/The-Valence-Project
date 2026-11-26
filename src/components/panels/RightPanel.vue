@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
-import SlidingSegmentedControl, { type SegmentOption } from '../ui/SlidingSegmentedControl.vue'
+import { VlEmptyState, VlIcon, VlScrollArea, VlSegmentedControl, VlSelect, VlTabs, type SegmentOption, type TabOption } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useCalibration, type CalibrationModelType } from '../../composables/useCalibration'
 import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
@@ -38,6 +36,15 @@ const modelOptions: SegmentOption<CalibrationModelType>[] = [
   { value: 'ratio', label: '比率插值' },
   { value: 'ou-kalman', label: 'OU-卡尔曼' },
 ]
+
+const rightTabs: TabOption<'calibration' | 'inspector'>[] = [
+  { value: 'calibration', label: '血检校准', icon: 'biotech' },
+  { value: 'inspector', label: '记录编辑', icon: 'sliders' },
+]
+
+const rightTabSlide = computed(() =>
+  rightTab.value === 'inspector' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
+)
 
 // ─── Calibration Form State (Desktop / Tablet Inline) ─────────────
 const showLabForm = ref(false)
@@ -154,65 +161,55 @@ async function handleDeleteDose() {
 <template>
   <aside class="right-panel shape-rect" aria-label="血检校准与记录检查器">
     <!-- Secondary Sidebar Header Tabs (Desktop) -->
-    <div v-if="!hideHeader" class="panel-header shape-rect">
-      <div class="header-tabs">
+    <VlTabs
+      v-if="!hideHeader"
+      :model-value="rightTab"
+      :items="rightTabs"
+      tone="secondary"
+      aria-label="检查器模式切换"
+      @update:model-value="(val) => setRightTab(val as 'calibration' | 'inspector')"
+    >
+      <template #extra>
         <button
+          v-if="rightTab === 'calibration'"
           type="button"
-          class="header-tab shape-rect"
-          :class="{ active: rightTab === 'calibration' }"
-          @click="setRightTab('calibration')"
+          class="head-pill shape-pill"
+          @click="showLabForm ? (showLabForm = false) : openNewLabForm()"
         >
-          <IconGlyph name="biotech" :size="13" />
-          <span>血检校准</span>
+          <VlIcon :name="showLabForm ? 'close' : 'plus'" :size="11" />
+          <span>{{ showLabForm ? '收起' : '添加' }}</span>
         </button>
+      </template>
+    </VlTabs>
 
-        <button
-          type="button"
-          class="header-tab shape-rect"
-          :class="{ active: rightTab === 'inspector' }"
-          @click="setRightTab('inspector')"
-        >
-          <IconGlyph name="sliders" :size="13" />
-          <span>记录编辑</span>
-        </button>
-      </div>
-
-      <button
-        v-if="rightTab === 'calibration'"
-        type="button"
-        class="head-pill shape-pill"
-        @click="showLabForm ? (showLabForm = false) : openNewLabForm()"
-      >
-        <IconGlyph :name="showLabForm ? 'close' : 'plus'" :size="11" />
-        <span>{{ showLabForm ? '收起' : '添加' }}</span>
-      </button>
-    </div>
-
-    <CustomScrollArea class="panel-scroll">
-      <div class="panel-body">
-        <!-- TAB 1: Calibration & Lab Results -->
-        <template v-if="calibrationOnly || rightTab === 'calibration'">
-          <section class="cal-section">
-            <div class="sec-head">
-              <span class="sec-title">后验校准模型</span>
-            </div>
-            <SlidingSegmentedControl
-              :model-value="model"
-              :options="modelOptions"
-              size="md"
-              surface="activity"
-              full-width
-              aria-label="校准算法"
-              @update:model-value="setModel"
-            />
-            <p class="sec-desc">
-              {{
-                model === 'ou-kalman'
-                  ? 'OU-卡尔曼滤波 + RTS 反向平滑，自动生成 68% 与 95% 置信区间带。'
-                  : '基于实测值与预测值比率的分段线性插值，适合少量血检点。'
-              }}
-            </p>
-          </section>
+    <VlScrollArea class="panel-scroll">
+      <div class="panel-body" style="position: relative; overflow: hidden">
+        <Transition :name="rightTabSlide">
+          <!-- TAB 1: Calibration & Lab Results -->
+          <div v-if="calibrationOnly || rightTab === 'calibration'" key="tab-cal" class="tab-pane-stack">
+            <section class="cal-section">
+              <div class="sec-head">
+                <span class="sec-title">后验校准模型</span>
+              </div>
+              <VlSegmentedControl
+                :model-value="model"
+                :options="modelOptions"
+                size="md"
+                surface="activity"
+                full-width
+                aria-label="校准算法"
+                @update:model-value="setModel"
+              />
+              <Transition name="panel-fade" mode="out-in">
+                <p :key="model" class="sec-desc">
+                  {{
+                    model === 'ou-kalman'
+                      ? 'OU-卡尔曼滤波 + RTS 反向平滑，自动生成 68% 与 95% 置信区间带。'
+                      : '基于实测值与预测值比率的分段线性插值，适合少量血检点。'
+                  }}
+                </p>
+              </Transition>
+            </section>
 
           <!-- Collapsible Inline Lab Entry Form -->
           <div class="form-collapse" :class="{ open: showLabForm }">
@@ -252,15 +249,11 @@ async function handleDeleteDose() {
 
                   <div class="flat-field">
                     <label class="flat-label">单位</label>
-                    <div class="flat-input-box">
-                      <select
-                        class="flat-select"
-                        :value="calForm.unit.value"
-                        @change="calForm.unit.value = ($event.target as HTMLSelectElement).value"
-                      >
-                        <option v-for="u in LAB_UNITS" :key="u" :value="u">{{ u }}</option>
-                      </select>
-                    </div>
+                    <VlSelect
+                      :model-value="calForm.unit.value"
+                      :options="LAB_UNITS.map((u) => ({ value: u, label: u }))"
+                      @update:model-value="(val) => (calForm.unit.value = String(val))"
+                    />
                   </div>
                 </div>
 
@@ -287,7 +280,7 @@ async function handleDeleteDose() {
                   :disabled="!calForm.canSave.value"
                   @click="handleSaveLab"
                 >
-                  <IconGlyph name="check" :size="13" />
+                  <VlIcon name="check" :size="13" />
                   <span>{{ calForm.editingId.value ? '更新血检值' : '保存血检值' }}</span>
                 </button>
               </div>
@@ -333,27 +326,26 @@ async function handleDeleteDose() {
                   title="删除记录"
                   @click.stop="handleRemoveLab(lab.id)"
                 >
-                  <IconGlyph name="trash" :size="12" />
+                  <VlIcon name="trash" :size="12" />
                 </button>
               </div>
             </div>
           </section>
-        </template>
-
-        <!-- TAB 2: Selected Dose Record Inspector -->
-        <template v-else>
-          <div v-if="!activeDose" class="empty-inspector">
-            <div class="reserved-mark" aria-hidden="true">
-              <span class="mark-outer shape-circle" />
-              <span class="mark-core shape-circle" />
-            </div>
-            <div class="empty-title">未选中用药记录</div>
-            <div class="empty-note" style="text-align: center">
-              在左侧时间线点击任意用药记录即可在此原地编辑剂量、途径与时刻，曲线会即时重算。
-            </div>
           </div>
 
-          <div v-else class="inspector-form">
+          <!-- TAB 2: Selected Dose Record Inspector -->
+          <div v-else key="tab-insp" class="tab-pane-stack">
+            <VlEmptyState
+              v-if="!activeDose"
+              compact
+              shape="clover-4"
+              :morph-shapes="['clover-4', 'cookie-7', 'flower']"
+              icon="sliders"
+              title="未选中用药记录"
+              description="在左侧时间线点击任意用药记录即可在此原地编辑剂量、途径与时刻，曲线会即时重算。"
+            />
+
+            <div v-else class="inspector-form">
             <div class="insp-header shape-rect">
               <span class="insp-accent shape-rect" />
               <div class="insp-titles">
@@ -379,17 +371,10 @@ async function handleDeleteDose() {
 
               <div class="flat-field">
                 <label class="flat-label">给药途径</label>
-                <div class="flat-input-box">
-                  <select
-                    class="flat-select"
-                    :value="editRoute"
-                    @change="editRoute = ($event.target as HTMLSelectElement).value"
-                  >
-                    <option v-for="r in availableRoutes" :key="r.route" :value="r.route">
-                      {{ formatRouteLabel(r.route) }}
-                    </option>
-                  </select>
-                </div>
+                <VlSelect
+                  v-model="editRoute"
+                  :options="availableRoutes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                />
               </div>
             </div>
 
@@ -413,7 +398,7 @@ async function handleDeleteDose() {
                 :disabled="!canSaveDose"
                 @click="handleSaveDose"
               >
-                <IconGlyph name="check" :size="13" />
+                <VlIcon name="check" :size="13" />
                 <span>保存修改</span>
               </button>
               <button
@@ -422,14 +407,15 @@ async function handleDeleteDose() {
                 style="flex: 1"
                 @click="handleDeleteDose"
               >
-                <IconGlyph name="trash" :size="13" />
+                <VlIcon name="trash" :size="13" />
                 <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
               </button>
             </div>
           </div>
-        </template>
+          </div>
+        </Transition>
       </div>
-    </CustomScrollArea>
+    </VlScrollArea>
   </aside>
 </template>
 
@@ -522,6 +508,12 @@ async function handleDeleteDose() {
 
 .panel-body {
   padding: var(--pane-pad) var(--pane-pad) var(--list-bottom-pad, var(--pane-pad)) var(--pane-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tab-pane-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -673,17 +665,20 @@ async function handleDeleteDose() {
 .lab-del {
   width: 24px;
   height: 24px;
-  border-radius: 0%;
+  border-radius: 0px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  transition: border-radius 0.28s var(--ease-nonlinear), background-color 0.18s ease, color 0.18s ease;
+  transition:
+    border-radius 0.32s var(--ease-m3-spatial-fast),
+    background-color 0.18s ease,
+    color 0.18s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .lab-del:hover {
-    border-radius: 50%;
+    border-radius: 12px;
     background-color: var(--accent-danger);
     color: var(--accent-danger-ink);
   }

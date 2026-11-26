@@ -1,28 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { VlStatusBar } from '@valance-ui/vue'
 import { useThemeMode } from '../../composables/useThemeMode'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useCalibration } from '../../composables/useCalibration'
 import { useSimulation } from '../../composables/useSimulation'
 import { useSettingsData } from '../../composables/useSettingsData'
 
-const { themePreference, resolvedTheme } = useThemeMode()
+const { themePreference, resolvedTheme, activeLightBgHex, activeDarkBgHex } = useThemeMode()
 const { doses } = useDoseHistory()
 const { model, labCount } = useCalibration()
 const sim = useSimulation()
 const { weight } = useSettingsData()
 
 const themeStatusLabel = computed(() => {
-  const hex = resolvedTheme.value === 'light' ? '亮色 #FAF7F2' : '暗色 #273033'
+  const hex = resolvedTheme.value === 'light' ? `亮色 ${activeLightBgHex.value}` : `暗色 ${activeDarkBgHex.value}`
   return themePreference.value === 'system' ? `跟随系统 · ${hex}` : hex
 })
 </script>
 
 <template>
-  <footer class="statusbar shape-rect">
-    <div class="status-left">
-      <span class="status-accent-block shape-rect">VALENCE</span>
-
+  <VlStatusBar brand="VALENCE">
+    <template #left>
       <span class="status-item version-pill shape-pill">
         {{ model === 'ou-kalman' ? 'OU-Kalman' : '比率插值' }}
       </span>
@@ -34,9 +33,9 @@ const themeStatusLabel = computed(() => {
       <span class="status-item muted">
         {{ doses.length }} 次给药 · {{ labCount }} 次血检
       </span>
-    </div>
+    </template>
 
-    <div class="status-right">
+    <template #right>
       <span class="status-item progress-pill shape-pill">
         体重 {{ weight }} kg
       </span>
@@ -45,45 +44,11 @@ const themeStatusLabel = computed(() => {
         <span class="mode-dot shape-circle" />
         {{ themeStatusLabel }}
       </span>
-    </div>
-  </footer>
+    </template>
+  </VlStatusBar>
 </template>
 
 <style scoped>
-.statusbar {
-  height: 26px;
-  min-height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: var(--pane-pad);
-  background-color: var(--bg-statusbar);
-  color: var(--text-statusbar);
-  font-size: 11px;
-  user-select: none;
-  overflow: hidden;
-}
-
-.status-left,
-.status-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.status-accent-block {
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--pane-pad);
-  background-color: var(--accent-primary);
-  color: var(--accent-primary-ink);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
 .status-item {
   display: inline-flex;
   align-items: center;

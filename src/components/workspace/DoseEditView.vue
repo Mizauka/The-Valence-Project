@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
+import { VlIcon, VlSelect } from '@valance-ui/vue'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -126,17 +126,10 @@ async function handleDelete() {
 
           <div class="flat-field">
             <label class="flat-label">给药途径</label>
-            <div class="flat-input-box">
-              <select
-                class="flat-select"
-                :value="editRoute"
-                @change="editRoute = ($event.target as HTMLSelectElement).value"
-              >
-                <option v-for="r in availableRoutes" :key="r.route" :value="r.route">
-                  {{ formatRouteLabel(r.route) }}
-                </option>
-              </select>
-            </div>
+            <VlSelect
+              v-model="editRoute"
+              :options="availableRoutes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+            />
           </div>
         </div>
 
@@ -154,7 +147,7 @@ async function handleDelete() {
 
         <div class="edit-actions">
           <button type="button" class="flat-btn danger" style="flex: 1" @click="handleDelete">
-            <IconGlyph name="trash" :size="14" />
+            <VlIcon name="trash" :size="14" />
             <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
           </button>
           <button
@@ -164,7 +157,7 @@ async function handleDelete() {
             :disabled="!canSave"
             @click="handleSave"
           >
-            <IconGlyph name="check" :size="14" />
+            <VlIcon name="check" :size="14" />
             <span>保存修改</span>
           </button>
         </div>

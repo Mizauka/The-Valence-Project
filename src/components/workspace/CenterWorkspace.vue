@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { VlScrollArea } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import CurveWorkspace from './CurveWorkspace.vue'
 import DoseFormView from './DoseFormView.vue'
@@ -11,7 +11,7 @@ const { activeTab, isMobile } = useWorkbench()
 </script>
 
 <template>
-  <CustomScrollArea class="center-scroll">
+  <VlScrollArea class="center-scroll">
     <div class="center-content" :class="{ mobile: isMobile }">
       <Transition name="panel-fade" mode="out-in">
         <CurveWorkspace v-if="activeTab.kind === 'curve'" key="curve" />
@@ -25,7 +25,7 @@ const { activeTab, isMobile } = useWorkbench()
         <CustomDrugView v-else key="custom-drug" />
       </Transition>
     </div>
-  </CustomScrollArea>
+  </VlScrollArea>
 </template>
 
 <style scoped>

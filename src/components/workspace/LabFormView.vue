@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
+import { VlIcon, VlSelect } from '@valance-ui/vue'
 import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
 import { useCalibration } from '../../composables/useCalibration'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -81,15 +81,11 @@ async function handleDelete() {
 
       <div class="flat-field">
         <label class="flat-label">单位</label>
-        <div class="flat-input-box">
-          <select
-            class="flat-select"
-            :value="calForm.unit.value"
-            @change="calForm.unit.value = ($event.target as HTMLSelectElement).value"
-          >
-            <option v-for="u in LAB_UNITS" :key="u" :value="u">{{ u }}</option>
-          </select>
-        </div>
+        <VlSelect
+          :model-value="calForm.unit.value"
+          :options="LAB_UNITS.map((u) => ({ value: u, label: u }))"
+          @update:model-value="(val) => (calForm.unit.value = String(val))"
+        />
       </div>
     </div>
 
@@ -118,7 +114,7 @@ async function handleDelete() {
         style="flex: 1"
         @click="handleDelete"
       >
-        <IconGlyph name="trash" :size="14" />
+        <VlIcon name="trash" :size="14" />
         <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
       </button>
 
@@ -129,7 +125,7 @@ async function handleDelete() {
         :disabled="!calForm.canSave.value"
         @click="handleSave"
       >
-        <IconGlyph name="check" :size="14" />
+        <VlIcon name="check" :size="14" />
         <span>{{ calForm.editingId.value ? '更新血检值' : '保存血检值' }}</span>
       </button>
     </div>

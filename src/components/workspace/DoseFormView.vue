@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import IconGlyph from '../ui/IconGlyph.vue'
-import SlidingSegmentedControl, { type SegmentOption } from '../ui/SlidingSegmentedControl.vue'
-import CustomScrollArea from '../ui/CustomScrollArea.vue'
+import { VlIcon, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { usePlan, type Plan } from '../../composables/usePlan'
@@ -274,7 +272,7 @@ async function handleSavePlanPreset() {
     <section v-if="usablePlans.length" class="plan-preset-bar shape-rect">
       <div class="preset-head">
         <span class="preset-label">
-          <IconGlyph name="calendar" :size="12" />
+          <VlIcon name="calendar" :size="12" />
           <span>套用用药计划</span>
         </span>
         <span class="preset-tip">仅套用量与途径，按当前时间保存</span>
@@ -299,7 +297,7 @@ async function handleSavePlanPreset() {
       <div class="picker-col shape-rect">
         <div class="picker-controls">
           <div class="flat-input-box pill">
-            <IconGlyph name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
+            <VlIcon name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
             <input
               type="text"
               class="flat-input"
@@ -314,11 +312,11 @@ async function handleSavePlanPreset() {
               title="清空搜索"
               @click="searchQuery = ''; displayedCount = 60"
             >
-              <IconGlyph name="close" :size="9" />
+              <VlIcon name="close" :size="9" />
             </button>
           </div>
 
-          <SlidingSegmentedControl
+          <VlSegmentedControl
             v-model="activeSource"
             :options="sourceOptions"
             size="sm"
@@ -327,7 +325,7 @@ async function handleSavePlanPreset() {
           />
         </div>
 
-        <CustomScrollArea class="picker-scroll">
+        <VlScrollArea class="picker-scroll">
           <div class="picker-list">
             <button
               v-for="drug in displayDrugs"
@@ -352,7 +350,7 @@ async function handleSavePlanPreset() {
               加载更多（剩余 {{ filteredDrugs.length - displayedCount }} 项）
             </button>
           </div>
-        </CustomScrollArea>
+        </VlScrollArea>
       </div>
 
       <!-- Right: Entry Form (Single Drug OR Multi-Drug Plan Preset) -->
@@ -391,21 +389,10 @@ async function handleSavePlanPreset() {
                   </div>
                   <div class="flat-field">
                     <label class="flat-label">给药途径</label>
-                    <div class="flat-input-box">
-                      <select
-                        class="flat-select"
-                        :value="item.route"
-                        @change="item.route = ($event.target as HTMLSelectElement).value"
-                      >
-                        <option
-                          v-for="r in routesForDrugId(item.drug_id, item.route, item.unit)"
-                          :key="r.route"
-                          :value="r.route"
-                        >
-                          {{ formatRouteLabel(r.route) }}
-                        </option>
-                      </select>
-                    </div>
+                    <VlSelect
+                      v-model="item.route"
+                      :options="routesForDrugId(item.drug_id, item.route, item.unit).map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                    />
                   </div>
                 </div>
               </div>
@@ -437,7 +424,7 @@ async function handleSavePlanPreset() {
               :disabled="!canSavePlanPreset || saving"
               @click="handleSavePlanPreset"
             >
-              <IconGlyph name="check" :size="14" />
+              <VlIcon name="check" :size="14" />
               <span>{{ saving ? '保存中…' : `按当前时间一键记录（${draftPlanItems.length} 项）` }}</span>
             </button>
           </div>
@@ -472,17 +459,10 @@ async function handleSavePlanPreset() {
 
               <div class="flat-field">
                 <label class="flat-label">给药途径</label>
-                <div class="flat-input-box">
-                  <select
-                    class="flat-select"
-                    :value="selectedRoute"
-                    @change="selectedRoute = ($event.target as HTMLSelectElement).value"
-                  >
-                    <option v-for="r in availableRoutes" :key="r.route" :value="r.route">
-                      {{ formatRouteLabel(r.route) }} ({{ r.unit }})
-                    </option>
-                  </select>
-                </div>
+                <VlSelect
+                  v-model="selectedRoute"
+                  :options="availableRoutes.map((r) => ({ value: r.route, label: `${formatRouteLabel(r.route)} (${r.unit})` }))"
+                />
               </div>
             </div>
 
@@ -512,7 +492,7 @@ async function handleSavePlanPreset() {
               :disabled="!canSave || saving"
               @click="handleSave"
             >
-              <IconGlyph name="check" :size="14" />
+              <VlIcon name="check" :size="14" />
               <span>{{ saving ? '保存中…' : '保存并查看浓度曲线' }}</span>
             </button>
           </div>
