@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { VlEmptyState, VlIcon, VlScrollArea, VlSegmentedControl, VlSelect, VlTabs, type SegmentOption, type TabOption } from '@valance-ui/vue'
+import { VlDateTimePicker, VlEmptyState, VlIcon, VlScrollArea, VlSegmentedControl, VlSelect, VlTabs, type SegmentOption, type TabOption } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useCalibration, type CalibrationModelType } from '../../composables/useCalibration'
 import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
@@ -235,14 +235,7 @@ async function handleDeleteDose() {
 
                 <div class="flat-field">
                   <label class="flat-label">采血时间（本地）</label>
-                  <div class="flat-input-box">
-                    <input
-                      type="datetime-local"
-                      class="flat-input"
-                      :value="calForm.dateTime.value"
-                      @input="calForm.dateTime.value = ($event.target as HTMLInputElement).value"
-                    />
-                  </div>
+                  <VlDateTimePicker v-model="calForm.dateTime.value" />
                 </div>
 
                 <div class="grid-2">
@@ -401,14 +394,7 @@ async function handleDeleteDose() {
 
             <div class="flat-field">
               <label class="flat-label">用药时间（本地）</label>
-              <div class="flat-input-box">
-                <input
-                  type="datetime-local"
-                  class="flat-input"
-                  :value="editDateTime"
-                  @input="editDateTime = ($event.target as HTMLInputElement).value"
-                />
-              </div>
+              <VlDateTimePicker v-model="editDateTime" />
             </div>
 
             <div class="insp-actions">

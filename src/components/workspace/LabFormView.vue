@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { VlIcon, VlSelect } from '@valance-ui/vue'
+import { VlDateTimePicker, VlIcon, VlSelect } from '@valance-ui/vue'
 import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
 import { useCalibration } from '../../composables/useCalibration'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -53,14 +53,7 @@ async function handleDelete() {
   <div class="lab-sheet-form">
     <div class="flat-field">
       <label class="flat-label">采血时间（本地）</label>
-      <div class="flat-input-box">
-        <input
-          type="datetime-local"
-          class="flat-input"
-          :value="calForm.dateTime.value"
-          @input="calForm.dateTime.value = ($event.target as HTMLInputElement).value"
-        />
-      </div>
+      <VlDateTimePicker v-model="calForm.dateTime.value" />
     </div>
 
     <div class="grid-2">

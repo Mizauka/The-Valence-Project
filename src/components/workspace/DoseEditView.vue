@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { VlIcon, VlSelect } from '@valance-ui/vue'
+import { VlDateTimePicker, VlIcon, VlSelect } from '@valance-ui/vue'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -156,14 +156,7 @@ async function handleDelete() {
 
         <div class="flat-field">
           <label class="flat-label">用药时间（本地）</label>
-          <div class="flat-input-box">
-            <input
-              type="datetime-local"
-              class="flat-input"
-              :value="editDateTime"
-              @input="editDateTime = ($event.target as HTMLInputElement).value"
-            />
-          </div>
+          <VlDateTimePicker v-model="editDateTime" />
         </div>
 
         <div class="edit-actions">

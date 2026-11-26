@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { VlIcon, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
+import { VlDateTimePicker, VlIcon, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
 import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { usePlan, type Plan } from '../../composables/usePlan'
@@ -423,14 +423,7 @@ async function handleSavePlanPreset() {
 
             <div class="flat-field">
               <label class="flat-label">用药时间（默认当前时间）</label>
-              <div class="flat-input-box">
-                <input
-                  type="datetime-local"
-                  class="flat-input"
-                  :value="dateTime"
-                  @input="dateTime = ($event.target as HTMLInputElement).value"
-                />
-              </div>
+              <VlDateTimePicker v-model="dateTime" />
             </div>
 
             <div class="quick-chips">
@@ -501,14 +494,7 @@ async function handleSavePlanPreset() {
 
             <div class="flat-field">
               <label class="flat-label">用药时间（本地时间）</label>
-              <div class="flat-input-box">
-                <input
-                  type="datetime-local"
-                  class="flat-input"
-                  :value="dateTime"
-                  @input="dateTime = ($event.target as HTMLInputElement).value"
-                />
-              </div>
+              <VlDateTimePicker v-model="dateTime" />
             </div>
 
             <div class="quick-chips">

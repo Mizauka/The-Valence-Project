@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { VlIcon, VlScrollArea, VlSelect } from '@valance-ui/vue'
+import { VlIcon, VlScrollArea, VlSelect, VlTimePicker } from '@valance-ui/vue'
 import { usePlan, type PlanDose } from '../../composables/usePlan'
 import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
@@ -170,14 +170,7 @@ function handleCancel() {
             <div v-if="editingPlan.reminder.enabled" class="grid-2">
               <div class="flat-field">
                 <label class="flat-label">提醒时刻</label>
-                <div class="flat-input-box">
-                  <input
-                    type="time"
-                    class="flat-input"
-                    :value="editingPlan.reminder.time"
-                    @input="editingPlan.reminder!.time = ($event.target as HTMLInputElement).value"
-                  />
-                </div>
+                <VlTimePicker v-model="editingPlan.reminder!.time" />
               </div>
 
               <div class="flat-field">
