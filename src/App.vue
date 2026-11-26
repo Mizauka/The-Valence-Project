@@ -74,6 +74,11 @@ const dockTransitionName = computed(() =>
   mobileTabDirection.value === 'left' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
 )
 
+// Preset 3 (Vertical): Directional slide + fade when switching mobile push-drawer sidebar views
+const mobileDrawerTransitionName = computed(() =>
+  mobileDrawerSection.value === 'settings' ? 'vl-slide-fade-v-next' : 'vl-slide-fade-v-prev',
+)
+
 const recordsSubTransition = computed(() =>
   mobileRecordsSubTab.value === 'plans' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
 )
@@ -142,7 +147,7 @@ onBeforeUnmount(() => {
     <template #drawer>
       <ActivityBar />
       <div class="mobile-drawer-content shape-rect">
-        <Transition name="panel-fade" mode="out-in">
+        <Transition :name="mobileDrawerTransitionName" mode="out-in">
           <DrugLibraryPanel v-if="mobileDrawerSection === 'library'" key="drawer-library" />
           <SettingsPanel v-else key="drawer-settings" />
         </Transition>
