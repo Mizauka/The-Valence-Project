@@ -2,7 +2,6 @@
 import { computed, onMounted, onBeforeUnmount } from 'vue'
 import {
   VlPushDrawer,
-  VlSnapPager,
   VlSplitPane,
   VlScrollArea,
   VlSegmentedControl,
@@ -161,61 +160,43 @@ onBeforeUnmount(() => {
       引擎初始化失败：{{ error }}
     </div>
 
-    <!-- Animated 3-Tab Content Stage (Native 120Hz Compositor Scroll-Snap Pager) -->
+    <!-- Animated 3-Tab Content Stage (Preset 1: Seamless Horizontal Pure Slide) -->
     <div class="mobile-content-stage shape-rect">
-      <VlSnapPager
-        :model-value="mobileTab"
-        :pages="['curve', 'records', 'calibration']"
-        aria-label="主界面分页"
-      >
+      <Transition :name="dockTransitionName">
         <!-- Tab 1: Concentration Curve -->
-        <template #curve>
-          <div class="mobile-tab-view">
-            <VlScrollArea class="mobile-scroll">
-              <div class="mobile-tab-pad">
-                <CurveWorkspace />
-              </div>
-            </VlScrollArea>
-          </div>
-        </template>
+        <div v-if="mobileTab === 'curve'" key="tab-curve" class="mobile-tab-view">
+          <VlScrollArea class="mobile-scroll">
+            <div class="mobile-tab-pad">
+              <CurveWorkspace />
+            </div>
+          </VlScrollArea>
+        </div>
 
         <!-- Tab 2: Records (Dose History | Medication Plans) -->
-        <template #records>
-          <div class="mobile-tab-view">
-            <div class="mobile-sub-switcher shape-rect">
-              <VlSegmentedControl
-                v-model="mobileRecordsSubTab"
-                :options="mobileRecordsOptions"
-                size="md"
-                surface="activity"
-                full-width
-                aria-label="切换记录或方案"
-              />
-            </div>
-            <div class="mobile-panel-body">
-              <VlSnapPager
-                :model-value="mobileRecordsSubTab"
-                :pages="['history', 'plans']"
-                aria-label="记录与方案分页"
-              >
-                <template #history>
-                  <DoseHistoryPanel hide-header />
-                </template>
-                <template #plans>
-                  <PlanListPanel hide-header />
-                </template>
-              </VlSnapPager>
-            </div>
+        <div v-else-if="mobileTab === 'records'" key="tab-records" class="mobile-tab-view">
+          <div class="mobile-sub-switcher shape-rect">
+            <VlSegmentedControl
+              v-model="mobileRecordsSubTab"
+              :options="mobileRecordsOptions"
+              size="md"
+              surface="activity"
+              full-width
+              aria-label="切换记录或方案"
+            />
           </div>
-        </template>
+          <div class="mobile-panel-body">
+            <Transition :name="recordsSubTransition">
+              <DoseHistoryPanel v-if="mobileRecordsSubTab === 'history'" key="rec-history" hide-header />
+              <PlanListPanel v-else key="rec-plans" hide-header />
+            </Transition>
+          </div>
+        </div>
 
         <!-- Tab 3: Blood Lab Calibration -->
-        <template #calibration>
-          <div class="mobile-tab-view">
-            <RightPanel hide-header calibration-only />
-          </div>
-        </template>
-      </VlSnapPager>
+        <div v-else key="tab-calibration" class="mobile-tab-view">
+          <RightPanel hide-header calibration-only />
+        </div>
+      </Transition>
 
       <!-- Floating Fixed-Width 3-Item Capsule Tab Dock -->
       <MobileTabDock />
