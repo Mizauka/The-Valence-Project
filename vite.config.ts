@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => ({
     host: true,
     port: 5175,
     allowedHosts: true,
+    watch: {
+      ignored: ['**/flutter_app/**', '**/.shots/**', '**/tools/**'],
+    },
   },
   resolve: {
     alias: {
