@@ -6,15 +6,20 @@ import {
   ValenceEngine,
   analytic3CompartmentCascade,
   autoPickConcentrationUnit,
+  classifyDrugDdiGroup,
   convertConcentration,
   createOneCompartment,
   createTwoCompartment,
   doseToMg,
   evalEffectCourseAt,
+  evaluateActiveInteractions,
+  evaluateDoseSeverity,
   formatConcentration,
+  getDosageTiers,
   getEffectPhase,
   hasJournalTag,
   isEffectJournalDrug,
+  lookupClassInteraction,
   mgToDoseUnit,
   normalizeDrugRecord,
   oneCompartmentAmount,
@@ -529,5 +534,46 @@ describe('Journal Subjective Perceived Effect Curve & Tags', () => {
     expect(synthSeries[0]!.doses[1]!.course.ceiling).toBeGreaterThan(synthSeries[0]!.doses[0]!.course.ceiling)
     expect(Math.max(...synthSeries[0]!.intensity)).toBeGreaterThan(0.5)
     expect(Math.max(...synthSeries[0]!.intensity)).toBeLessThanOrEqual(1.0)
+  })
+
+  it('evaluates 4-tier harm-reduction dosage dots (4 for danger, 8 for 2x danger) and DDI interactions', () => {
+    const dxmRaw = (journalDrugs as RawDrugRecord[]).find(d => d.drug_id === 'journal_dextromethorphan')!
+    const dxm = normalizeDrugRecord(dxmRaw)
+    const mdmaRaw = (journalDrugs as RawDrugRecord[]).find(d => d.drug_id === 'journal_mdma')!
+    const mdma = normalizeDrugRecord(mdmaRaw)
+    const alpRaw = (journalDrugs as RawDrugRecord[]).find(d => d.drug_id === 'journal_alprazolam')!
+    const alp = normalizeDrugRecord(alpRaw)
+
+    const tiers = getDosageTiers(dxm, 'oral')!
+    expect(tiers.light).toBeLessThan(tiers.common)
+    expect(tiers.common).toBeLessThan(tiers.strong)
+    expect(tiers.strong).toBeLessThan(tiers.danger)
+
+    expect(evaluateDoseSeverity(tiers.light, tiers).dots).toBe(1)
+    expect(evaluateDoseSeverity(tiers.common, tiers).dots).toBe(2)
+    expect(evaluateDoseSeverity(tiers.strong, tiers).dots).toBe(3)
+    expect(evaluateDoseSeverity(tiers.danger, tiers).dots).toBe(4)
+    expect(evaluateDoseSeverity(tiers.danger * 2, tiers).dots).toBe(8)
+
+    expect(classifyDrugDdiGroup(dxm)).toBe('dxm')
+    expect(classifyDrugDdiGroup(mdma)).toBe('mdma_empathogen')
+    expect(classifyDrugDdiGroup(alp)).toBe('benzodiazepine')
+    expect(lookupClassInteraction('dxm', 'mdma_empathogen')?.severity).toBe('danger')
+
+    const map = new Map([
+      [dxm.drug_id, dxm],
+      [mdma.drug_id, mdma],
+    ])
+    const warnings = evaluateActiveInteractions(
+      [
+        { dose_id: 'w1', drug_id: dxm.drug_id, dose_amount: 300, timestamp: 1000, route: 'oral' },
+        { dose_id: 'w2', drug_id: mdma.drug_id, dose_amount: 100, timestamp: 1001, route: 'oral' },
+      ],
+      id => map.get(id),
+      1002,
+      24,
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]!.severity).toBe('danger')
   })
 })
