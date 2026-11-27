@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import hrtDrugs from '../../data/hrtDrugs.json'
 import journalDrugs from '../../data/journalDrugs.json'
 import {
+  EFFECT_PHASE_LABELS,
   ValenceEngine,
   analytic3CompartmentCascade,
   autoPickConcentrationUnit,
@@ -9,9 +10,16 @@ import {
   createOneCompartment,
   createTwoCompartment,
   doseToMg,
+  evalEffectCourseAt,
   formatConcentration,
+  getEffectPhase,
+  hasJournalTag,
+  isEffectJournalDrug,
   mgToDoseUnit,
+  normalizeDrugRecord,
   oneCompartmentAmount,
+  resolveEffectCourse,
+  simulateEffectSeries,
   twoCompartmentAmount,
   type RawDrugRecord,
 } from '../index'
@@ -407,5 +415,119 @@ describe('ValenceEngine & Scraped Mahiro Databases', () => {
     expect(out[0]!.concentrations.length).toBeGreaterThanOrEqual(400)
     expect(out[0]!.concentrations.every(v => Number.isFinite(v) && v >= 0)).toBe(true)
     expect(elapsedMs).toBeLessThan(100)
+  })
+})
+
+describe('Journal Subjective Perceived Effect Curve & Tags', () => {
+  it('identifies journal source drugs and custom drugs carrying the journal tag', () => {
+    const lsd = normalizeDrugRecord((journalDrugs as RawDrugRecord[]).find(d => d.drug_id === 'journal_lsd')!)
+    const ev = normalizeDrugRecord((hrtDrugs as RawDrugRecord[]).find(d => d.drug_id === 'hrt_ev')!)
+    const customPlain = normalizeDrugRecord({
+      drug_id: 'custom_plain_1',
+      name: 'Plain Custom',
+      parameters: { half_life: 4, ka: 1, volume_of_distribution: 1, bioavailability: 0.8 },
+    })
+    const customJournal = normalizeDrugRecord({
+      drug_id: 'custom_journal_1',
+      name: 'Matcha L-Theanine',
+      tags: ['journal', 'relax'],
+      parameters: { half_life: 3, ka: 1.5, volume_of_distribution: 1, bioavailability: 0.9, common_dose_mg: 200 },
+    })
+
+    expect(isEffectJournalDrug(lsd)).toBe(true)
+    expect(isEffectJournalDrug(ev)).toBe(false)
+    expect(hasJournalTag(customPlain)).toBe(false)
+    expect(isEffectJournalDrug(customPlain)).toBe(false)
+    expect(hasJournalTag(customJournal)).toBe(true)
+    expect(isEffectJournalDrug(customJournal)).toBe(true)
+  })
+
+  it('includes journal and journal-tagged custom drugs in default PK simulation alongside exclude option', () => {
+    const engine = new ValenceEngine()
+    engine.registerDrugs(hrtDrugs as RawDrugRecord[])
+    engine.registerDrugs(journalDrugs as RawDrugRecord[])
+    engine.registerDrug({
+      drug_id: 'custom_nootropic_j',
+      name: 'Noopept',
+      tags: ['journal'],
+      dose_unit: 'mg',
+      routes: [{ route: 'sublingual', unit: 'mg' }],
+      parameters: { half_life: 2, ka: 3, volume_of_distribution: 1, bioavailability: 0.9 },
+    })
+
+    engine.addDose({ dose_id: 'd_j', drug_id: 'journal_caffeine', dose_amount: 100, timestamp: 1000, route: 'oral' })
+    engine.addDose({ dose_id: 'd_cj', drug_id: 'custom_nootropic_j', dose_amount: 20, timestamp: 1000, route: 'sublingual' })
+    const journalDefaultPk = engine.runSimulation()
+    expect(journalDefaultPk.map(r => r.drug_name).sort()).toEqual(['Caffeine', 'Noopept'])
+    expect(engine.runSimulation({ excludeEffectDrugs: true })).toHaveLength(0)
+
+    // Co-administering HRT keeps HRT + Journal PK curves in default simulation
+    engine.addDose({ dose_id: 'd_hrt', drug_id: 'hrt_e2', dose_amount: 2, timestamp: 1000, route: 'oral' })
+    const combinedPk = engine.runSimulation()
+    expect(combinedPk.map(r => r.drug_name).sort()).toEqual(['Caffeine', 'E2', 'Noopept'])
+    expect(combinedPk.find(r => r.drug_name === 'E2')?.zh_name).toBe('雌二醇')
+    expect(combinedPk.find(r => r.drug_name === 'Caffeine')?.zh_name).toBe('咖啡因')
+    const pkOnly = engine.runSimulation({ excludeEffectDrugs: true })
+    expect(pkOnly).toHaveLength(1)
+    expect(pkOnly[0]!.group_id).toBe('E2')
+  })
+
+  it('evaluates exact piecewise cubic Bezier effect curves and phases for journal and tagged custom drugs', () => {
+    const lsdRaw = (journalDrugs as RawDrugRecord[]).find(d => d.drug_id === 'journal_lsd')!
+    const lsd = normalizeDrugRecord(lsdRaw)
+    const course = resolveEffectCourse(lsd, {
+      dose_id: 'lsd1',
+      drug_id: 'journal_lsd',
+      dose_amount: 0.1,
+      timestamp: 1000,
+      route: 'sublingual',
+    })
+
+    expect(course.hasExactDuration).toBe(true)
+    expect(evalEffectCourseAt(-0.1, course)).toBe(0)
+    expect(evalEffectCourseAt(0, course)).toBe(0)
+    expect(evalEffectCourseAt(course.firstEffectsH, course)).toBeCloseTo(0.01, 4)
+    expect(evalEffectCourseAt(course.peakStartH, course)).toBeCloseTo(course.ceiling, 4)
+    expect(evalEffectCourseAt((course.peakStartH + course.peakEndH) / 2, course)).toBeCloseTo(course.ceiling, 4)
+    expect(evalEffectCourseAt(course.peakEndH, course)).toBeCloseTo(course.ceiling, 4)
+    expect(evalEffectCourseAt(course.overH + 0.01, course)).toBe(0)
+
+    // Monotonicity checks along comeup and offset
+    const midComeup = (course.firstEffectsH + course.peakStartH) / 2
+    const midOffset = (course.peakEndH + course.overH) / 2
+    expect(evalEffectCourseAt(midComeup, course)).toBeGreaterThan(0.01)
+    expect(evalEffectCourseAt(midComeup, course)).toBeLessThan(course.ceiling)
+    expect(evalEffectCourseAt(midOffset, course)).toBeGreaterThan(0)
+    expect(evalEffectCourseAt(midOffset, course)).toBeLessThan(course.ceiling)
+
+    // Phase classification
+    expect(getEffectPhase(-0.1, course)).toBe('upcoming')
+    expect(getEffectPhase(course.firstEffectsH * 0.5, course)).toBe('onset')
+    expect(getEffectPhase(midComeup, course)).toBe('comeup')
+    expect(getEffectPhase((course.peakStartH + course.peakEndH) / 2, course)).toBe('peak')
+    expect(getEffectPhase(midOffset, course)).toBe('offset')
+    expect(getEffectPhase(course.overH + 1, course)).toBe('after')
+    expect(EFFECT_PHASE_LABELS.peak).toBeTruthy()
+
+    // Custom drug tagged `journal` without explicit duration_phases synthesizes valid PK-backed effect curve
+    const customJ = normalizeDrugRecord({
+      drug_id: 'custom_tag_test',
+      name: 'Custom Focus',
+      tags: ['journal'],
+      parameters: { half_life: 4, ka: 2.0, volume_of_distribution: 1, bioavailability: 0.85, common_dose_mg: 100 },
+    })
+    const synthSeries = simulateEffectSeries(
+      [
+        { dose_id: 'c1', drug_id: 'custom_tag_test', dose_amount: 50, timestamp: 1000, route: 'oral' },
+        { dose_id: 'c2', drug_id: 'custom_tag_test', dose_amount: 100, timestamp: 1002, route: 'oral' },
+      ],
+      id => (id === 'custom_tag_test' ? customJ : undefined),
+    )
+
+    expect(synthSeries).toHaveLength(1)
+    expect(synthSeries[0]!.hasExactDuration).toBe(false)
+    expect(synthSeries[0]!.doses[1]!.course.ceiling).toBeGreaterThan(synthSeries[0]!.doses[0]!.course.ceiling)
+    expect(Math.max(...synthSeries[0]!.intensity)).toBeGreaterThan(0.5)
+    expect(Math.max(...synthSeries[0]!.intensity)).toBeLessThanOrEqual(1.0)
   })
 })

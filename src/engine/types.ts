@@ -48,6 +48,7 @@ export interface RawDrugRecord {
   name: string
   zh_name?: string
   aliases?: string[]
+  tags?: string[]
   category?: string
   model_type?: string
   group_id?: string
@@ -69,6 +70,7 @@ export interface DrugRecord {
   name: string
   zh_name?: string
   aliases?: string[]
+  tags?: string[]
   category?: string
   model_type: ModelType
   group_id: string
@@ -131,6 +133,7 @@ export interface SimulationOutput {
   time_h: number[]
   concentrations: number[]
   drug_name: string
+  zh_name?: string
   group_id: string
   display_unit: string
   molecular_weight: number

@@ -7,6 +7,7 @@ import {
   ValenceEngine,
   generateUUID,
   mgToDoseUnit,
+  simulateEffectSeries,
   type CalibrationBand,
   type CalibrationModelType,
   type DisplayDose,
@@ -14,6 +15,7 @@ import {
   type DoseExtras,
   type DoseInput,
   type DrugRecord,
+  type EffectSeries,
   type ExportPayload,
   type GelSite,
   type LabResult,
@@ -411,7 +413,7 @@ function formatDisplayDoses(): DisplayDose[] {
       timestamp: d.timestamp * 3600, // hours -> seconds
       time_h: d.timestamp,
       route_of_administration: d.route,
-      drugName: drug?.name || d.drug_id,
+      drugName: drug?.zh_name || drug?.name || d.drug_id,
       ...(d.extras ? { extras: d.extras } : {}),
     }
   })
@@ -490,17 +492,27 @@ export async function getAllDoses(): Promise<DisplayDose[]> {
 
 // ─── Public API: Simulation ───────────────────────────────────────
 
-export function runSimulationSync(): SimulationOutput[] {
-  return _initialized ? _engine.runSimulation() : []
+export function runSimulationSync(options?: { excludeEffectDrugs?: boolean }): SimulationOutput[] {
+  return _initialized ? _engine.runSimulation(options) : []
 }
 
 export function getCalibrationBandSync(sim: SimulationOutput): CalibrationBand | null {
   return _initialized ? _engine.getCalibrationBand(sim) : null
 }
 
-export async function runSimulation(): Promise<SimulationOutput[]> {
+export async function runSimulation(options?: { excludeEffectDrugs?: boolean }): Promise<SimulationOutput[]> {
   if (!_initialized) await getEngine()
-  return _engine.runSimulation()
+  return _engine.runSimulation(options)
+}
+
+export function runEffectSimulationSync(): EffectSeries[] {
+  if (!_initialized) return []
+  return simulateEffectSeries(_engine.getAllDoses(), id => _engine.getDrug(id))
+}
+
+export async function runEffectSimulation(): Promise<EffectSeries[]> {
+  if (!_initialized) await getEngine()
+  return simulateEffectSeries(_engine.getAllDoses(), id => _engine.getDrug(id))
 }
 
 export async function getCalibrationBand(sim: SimulationOutput): Promise<CalibrationBand | null> {

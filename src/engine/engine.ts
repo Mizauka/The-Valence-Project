@@ -23,6 +23,7 @@ import {
 } from './pk/depot'
 import { allometricClearanceFactor, stable2StepAmount } from './pk/math'
 import { biExponentialAmount, ivBolusAmount, simulateWidmarkAlcohol } from './pk/special'
+import { isEffectJournalDrug } from './pd/effectCurve'
 import { generateCalibrationBand } from './calibration'
 import { mgPerMlToUnitFactor } from './units'
 import { generateUUID } from './uuid'
@@ -89,6 +90,7 @@ export function normalizeDrugRecord(raw: RawDrugRecord): DrugRecord {
     name: raw.name || '',
     ...(raw.zh_name ? { zh_name: raw.zh_name } : {}),
     ...(raw.aliases?.length ? { aliases: [...raw.aliases] } : {}),
+    ...(raw.tags?.length ? { tags: [...raw.tags] } : {}),
     ...(raw.category ? { category: raw.category } : {}),
     model_type: modelType,
     group_id: raw.group_id || '',
@@ -316,13 +318,15 @@ export class ValenceEngine {
 
   // ─── Simulation ─────────────────────────────────────────────────
 
-  runSimulation(): SimulationOutput[] {
+  runSimulation(options?: { excludeEffectDrugs?: boolean }): SimulationOutput[] {
     if (this.doses.length === 0 || this.weightKg <= 0) return []
+    const excludeEffects = Boolean(options?.excludeEffectDrugs)
 
     const grouped = new Map<string, DoseWithDrug[]>()
     for (const dose of this.doses) {
       const drug = this.drugs.get(dose.drug_id)
       if (!drug) continue
+      if (excludeEffects && isEffectJournalDrug(drug)) continue
       const gid = drug.group_id || drug.drug_id
       let list = grouped.get(gid)
       if (!list) {
@@ -405,6 +409,7 @@ export class ValenceEngine {
 
     const parent = this.resolveGroupParent(activeItems[0]!.drug.group_id, activeItems)
     const drugName = activeItems[0]!.drug.group_id || parent.name || groupId
+    const zhName = parent.zh_name || activeItems[0]!.drug.zh_name
     const displayUnit = parent.display_unit || activeItems[0]!.drug.display_unit || 'mg/L'
     const molecularWeight = parent.molecular_weight || activeItems[0]!.drug.molecular_weight || 0
 
@@ -432,6 +437,7 @@ export class ValenceEngine {
         time_h: timeH,
         concentrations,
         drug_name: drugName,
+        ...(zhName ? { zh_name: zhName } : {}),
         group_id: groupId,
         display_unit: displayUnit || 'mg/dL',
         molecular_weight: molecularWeight,
@@ -580,6 +586,7 @@ export class ValenceEngine {
       time_h: timeH,
       concentrations,
       drug_name: drugName,
+      ...(zhName ? { zh_name: zhName } : {}),
       group_id: groupId,
       display_unit: displayUnit,
       molecular_weight: molecularWeight,
