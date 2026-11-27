@@ -1,25 +1,39 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { VlDateTimePicker, VlIcon, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
+import { VlButton, VlDateTimePicker, VlDialog, VlIcon, VlInput, VlSegmentedControl, VlScrollArea, VlSelect, type SegmentOption } from '@valance-ui/vue'
 import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { usePlan, type Plan } from '../../composables/usePlan'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
+import { useAppPreferences } from '../../composables/useAppPreferences'
 import { addDosesBatch, getWeightSync } from '../../services/engineStore'
 import {
   fromLocalDateTimeInputToHours,
   toLocalDateTimeInput,
 } from '../../composables/useDateTime'
 import {
+  classifyDrugDdiGroup,
   doseToMg,
-  formatRouteLabel,
+  evaluateDoseSeverity,
+  formatDoseAmount,
   generateUUID,
+  getDosageTiers,
+  isEffectJournalDrug,
+  lookupClassInteraction,
+  mgToDoseUnit,
   type DoseExtras,
   type DoseInput,
   type DrugRecord,
   type DrugSource,
 } from '../../engine'
+import {
+  getDrugPrimaryName,
+  getDrugSecondaryName,
+  getLocalizedRouteLabel,
+  resolveDisplayDrugName,
+  useTvpI18n,
+} from '../../i18n'
 import DoseRouteExtrasFields from './DoseRouteExtrasFields.vue'
 
 withDefaults(
@@ -32,8 +46,9 @@ withDefaults(
 )
 
 const { allDrugs } = useDrugLibrary()
-const { createDose } = useDoseHistory()
+const { doses, createDose } = useDoseHistory()
 const { plans } = usePlan()
+const { showJournalDrugs } = useAppPreferences()
 const {
   addDosePresetDrugId,
   addDosePresetPlanId,
@@ -43,13 +58,28 @@ const {
   isMobile,
 } = useWorkbench()
 const toast = useToast()
+const { t, locale } = useTvpI18n()
 
-const sourceOptions: SegmentOption<'all' | DrugSource>[] = [
-  { value: 'all', label: '全部' },
-  { value: 'hrt', label: 'HRT' },
-  { value: 'custom', label: '自定义' },
-  { value: 'journal', label: 'Journal' },
-]
+const isEn = computed(() => locale.value === 'en')
+const mobilePickerOpen = ref(false)
+
+const sourceOptions = computed<SegmentOption<'all' | DrugSource>[]>(() => {
+  const opts: SegmentOption<'all' | DrugSource>[] = [
+    { value: 'all', label: t.value.drugSources.all },
+    { value: 'hrt', label: t.value.drugSources.hrt },
+    { value: 'custom', label: t.value.drugSources.custom },
+  ]
+  if (showJournalDrugs.value) {
+    opts.push({ value: 'journal', label: t.value.drugSources.journal })
+  }
+  return opts
+})
+
+watch(showJournalDrugs, (enabled) => {
+  if (!enabled && activeSource.value === 'journal') {
+    activeSource.value = 'all'
+  }
+})
 
 interface DraftPlanItem {
   drug_id: string
@@ -89,14 +119,14 @@ function applyPlanPreset(plan: Plan) {
       selectedDrug.value = matchedDrug
       selectedRoute.value = first.route || matchedDrug.routes[0]?.route || 'oral'
       doseAmount.value = String(first.dose_amount)
-      toast.info(`已套用「${plan.name}」的剂量与途径（保持当前时间）`)
+      toast.info(t.value.doseForm.appliedSingleToast(plan.name || t.value.plans.unnamed))
       return
     }
   }
 
   // Multi-drug plan (or fallback if drug record wasn't matched)
   selectedDrug.value = null
-  activePlanPresetName.value = plan.name || '未命名方案'
+  activePlanPresetName.value = plan.name || t.value.plans.unnamed
   draftPlanItems.value = plan.doses.map(item => ({
     drug_id: item.drug_id,
     drugName: item.drugName,
@@ -104,7 +134,7 @@ function applyPlanPreset(plan: Plan) {
     unit: item.dose_unit || 'mg',
     route: item.route || 'oral',
   }))
-  toast.info(`已套用「${plan.name}」共 ${plan.doses.length} 项（按当前时间保存）`)
+  toast.info(t.value.doseForm.appliedMultiToast(plan.name || t.value.plans.unnamed, plan.doses.length))
 }
 
 function clearPlanPreset() {
@@ -145,10 +175,59 @@ watch(
 
 const filteredDrugs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
+  const allowJournal = showJournalDrugs.value
   return allDrugs.value.filter(d => {
+    if (!allowJournal && d.source === 'journal') return false
     if (activeSource.value !== 'all' && d.source !== activeSource.value) return false
     return matchesDrugQuery(d, q)
   })
+})
+
+const selectedJournalTiers = computed(() => {
+  if (!selectedDrug.value || !isEffectJournalDrug(selectedDrug.value)) return null
+  return getDosageTiers(selectedDrug.value, selectedRoute.value)
+})
+
+const liveDoseEval = computed(() => {
+  const tiers = selectedJournalTiers.value
+  if (!tiers || !selectedDrug.value) return null
+  const rawAmt = parseFloat(doseAmount.value)
+  if (!Number.isFinite(rawAmt) || rawAmt <= 0) return null
+  const density = selectedDrug.value.parameters.density_g_per_ml ?? 1.0
+  const weightKg = getWeightSync()
+  const mg = doseToMg(rawAmt, currentDoseUnit.value, density, weightKg)
+  const inTierUnit = mgToDoseUnit(mg, tiers.unit, density, weightKg)
+  return evaluateDoseSeverity(inTierUnit, tiers)
+})
+
+const pendingDdiAlerts = computed(() => {
+  if (!selectedDrug.value || !isEffectJournalDrug(selectedDrug.value)) return []
+  const myClass = classifyDrugDdiGroup(selectedDrug.value)
+  if (!myClass) return []
+  const drugMap = new Map(allDrugs.value.map(d => [d.drug_id, d]))
+  const targetH = fromLocalDateTimeInputToHours(dateTime.value)
+  const refH = Number.isFinite(targetH) ? targetH : Date.now() / 3_600_000
+  const seen = new Set<string>()
+  const alerts: Array<{ id: string; otherName: string; severity: string; summary: string }> = []
+
+  for (const d of doses.value) {
+    if (d.drug_id === selectedDrug.value.drug_id) continue
+    if (Math.abs(refH - d.time_h) > 24) continue
+    if (seen.has(d.drug_id)) continue
+    seen.add(d.drug_id)
+    const otherDrug = drugMap.get(d.drug_id)
+    const otherClass = classifyDrugDdiGroup(otherDrug)
+    if (!otherClass) continue
+    const hit = lookupClassInteraction(myClass, otherClass)
+    if (!hit || hit.severity === 'low_risk') continue
+    alerts.push({
+      id: `${selectedDrug.value.drug_id}-${d.drug_id}`,
+      otherName: otherDrug ? getDrugPrimaryName(otherDrug, locale.value) : d.drugName,
+      severity: hit.severity,
+      summary: isEn.value ? hit.enSummary : hit.zhSummary,
+    })
+  }
+  return alerts
 })
 
 const displayDrugs = computed(() => filteredDrugs.value.slice(0, displayedCount.value))
@@ -195,6 +274,7 @@ function selectDrug(drug: DrugRecord) {
   doseAmount.value = ''
   selectedRoute.value = drug.routes[0]?.route || 'oral'
   doseExtras.value = {}
+  mobilePickerOpen.value = false
 }
 
 function setQuickOffset(minAgo: number) {
@@ -231,8 +311,8 @@ async function handleSave() {
 
     toast.success(
       isPatchRemoveRoute.value
-        ? `已记录 ${selectedDrug.value.name} 揭除贴片`
-        : `已记录 ${selectedDrug.value.name} ${amount} ${unit}`,
+        ? t.value.doseForm.recordedPatchRemove(getDrugPrimaryName(selectedDrug.value, locale.value))
+        : t.value.doseForm.recordedDose(getDrugPrimaryName(selectedDrug.value, locale.value), amount, unit),
     )
     doseAmount.value = ''
     doseExtras.value = {}
@@ -243,7 +323,7 @@ async function handleSave() {
       openCurveTab()
     }
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '保存失败')
+    toast.error(e instanceof Error ? e.message : t.value.errors.saveFailed)
   } finally {
     saving.value = false
   }
@@ -275,7 +355,7 @@ async function handleSavePlanPreset() {
 
     if (batch.length > 0) {
       await addDosesBatch(batch)
-      toast.success(`已按当前时间记录方案「${activePlanPresetName.value}」（${batch.length} 条）`)
+      toast.success(t.value.doseForm.savedBatchToast(activePlanPresetName.value!, batch.length))
       clearPlanPreset()
       dateTime.value = toLocalDateTimeInput()
       if (isMobile.value) {
@@ -285,7 +365,7 @@ async function handleSavePlanPreset() {
       }
     }
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '保存失败')
+    toast.error(e instanceof Error ? e.message : t.value.errors.saveFailed)
   } finally {
     saving.value = false
   }
@@ -297,9 +377,9 @@ async function handleSavePlanPreset() {
     <div v-if="!inSheet" class="view-header shape-rect">
       <div class="view-title-group">
         <span class="view-accent shape-rect" />
-        <h2 class="view-title">记录用药事件</h2>
+        <h2 class="view-title">{{ t.doseForm.title }}</h2>
       </div>
-      <span class="view-sub shape-pill">支持自动单位换算</span>
+      <span class="view-sub shape-pill">{{ t.doseForm.autoConvertBadge }}</span>
     </div>
 
     <!-- Quick-Apply Plan Preset Strip (Copies amount & route only; preserves current time) -->
@@ -307,9 +387,9 @@ async function handleSavePlanPreset() {
       <div class="preset-head">
         <span class="preset-label">
           <VlIcon name="calendar" :size="12" />
-          <span>套用用药计划</span>
+          <span>{{ t.doseForm.applyPlanTitle }}</span>
         </span>
-        <span class="preset-tip">仅套用量与途径，按当前时间保存</span>
+        <span class="preset-tip">{{ t.doseForm.applyPlanTip }}</span>
       </div>
       <div class="preset-chips">
         <button
@@ -317,25 +397,25 @@ async function handleSavePlanPreset() {
           :key="p.id"
           type="button"
           class="preset-chip shape-pill"
-          :class="{ active: activePlanPresetName === (p.name || '未命名方案') }"
+          :class="{ active: activePlanPresetName === (p.name || t.plans.unnamed) }"
           @click="applyPlanPreset(p)"
         >
-          <span>{{ p.name || '未命名方案' }}</span>
-          <small class="preset-count">{{ p.doses.length }}项</small>
+          <span>{{ p.name || t.plans.unnamed }}</span>
+          <small class="preset-count">{{ t.doseForm.presetCount(p.doses.length) }}</small>
         </button>
       </div>
     </section>
 
-    <div class="dose-grid">
-      <!-- Left: Drug Selector -->
-      <div class="picker-col shape-rect">
+    <div class="dose-grid" :class="{ 'mobile-single': isMobile }">
+      <!-- Desktop Left: Inline Drug Selector (unchanged on desktop) -->
+      <div v-if="!isMobile" class="picker-col shape-rect">
         <div class="picker-controls">
           <div class="flat-input-box pill">
             <VlIcon name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
             <input
               type="text"
               class="flat-input"
-              placeholder="搜索中英文名称、别名、ID 或分类…"
+              :placeholder="t.doseForm.searchPlaceholder"
               :value="searchQuery"
               @input="searchQuery = ($event.target as HTMLInputElement).value; displayedCount = 60"
             />
@@ -343,7 +423,7 @@ async function handleSavePlanPreset() {
               v-if="searchQuery"
               type="button"
               class="clear-dot shape-circle"
-              title="清空搜索"
+              :title="t.doseForm.clearSearchTitle"
               @click="searchQuery = ''; displayedCount = 60"
             >
               <VlIcon name="close" :size="9" />
@@ -371,8 +451,8 @@ async function handleSavePlanPreset() {
             >
               <span class="pick-bar shape-rect" />
               <span class="pick-name">
-                {{ drug.zh_name || drug.name }}
-                <small v-if="drug.zh_name && drug.zh_name !== drug.name" class="pick-zh"> · {{ drug.name }}</small>
+                {{ getDrugPrimaryName(drug, locale) }}
+                <small v-if="getDrugSecondaryName(drug, locale)" class="pick-zh"> · {{ getDrugSecondaryName(drug, locale) }}</small>
               </span>
               <span v-if="drug.group_id || drug.category" class="pick-group shape-pill">{{ drug.group_id || drug.category }}</span>
               <span class="pick-unit">{{ drug.dose_unit }}</span>
@@ -384,11 +464,25 @@ async function handleSavePlanPreset() {
               class="load-more-btn shape-rect"
               @click="displayedCount += 60"
             >
-              加载更多（剩余 {{ filteredDrugs.length - displayedCount }} 项）
+              {{ t.doseForm.loadMore(filteredDrugs.length - displayedCount) }}
             </button>
           </div>
         </VlScrollArea>
       </div>
+
+      <!-- Mobile Drug Picker Trigger Button (opens Dialog) -->
+      <VlButton
+        v-else
+        variant="outline"
+        shape="rect"
+        block
+        icon="flask"
+        icon-right="chevron-right"
+        class="mobile-picker-btn"
+        @click="mobilePickerOpen = true"
+      >
+        {{ selectedDrug ? getDrugPrimaryName(selectedDrug, locale) : (isEn ? 'Select substance...' : '选择物质...') }}
+      </VlButton>
 
       <!-- Right: Entry Form (Single Drug OR Multi-Drug Plan Preset) -->
       <div class="form-col shape-rect">
@@ -396,10 +490,10 @@ async function handleSavePlanPreset() {
         <template v-if="activePlanPresetName && draftPlanItems.length">
           <div class="selected-banner shape-rect">
             <div class="sel-meta">
-              <strong class="sel-name">方案：{{ activePlanPresetName }}</strong>
-              <span class="sel-sub">共 {{ draftPlanItems.length }} 种药物 · 仅套用量与途径，按下方时间保存</span>
+              <strong class="sel-name">{{ t.doseForm.planPrefix(activePlanPresetName) }}</strong>
+              <span class="sel-sub">{{ t.doseForm.planSub(draftPlanItems.length) }}</span>
             </div>
-            <button type="button" class="flat-btn" @click="clearPlanPreset">取消套用</button>
+            <button type="button" class="flat-btn" @click="clearPlanPreset">{{ t.doseForm.cancelPreset }}</button>
           </div>
 
           <div class="form-body">
@@ -409,10 +503,10 @@ async function handleSavePlanPreset() {
                 :key="`${item.drug_id}-${idx}`"
                 class="preset-item-card shape-rect"
               >
-                <div class="preset-item-name">{{ item.drugName }}</div>
+                <div class="preset-item-name">{{ resolveDisplayDrugName(item.drug_id, item.drugName, allDrugs, locale) }}</div>
                 <div class="grid-2">
                   <div class="flat-field">
-                    <label class="flat-label">剂量 ({{ item.unit }})</label>
+                    <label class="flat-label">{{ t.doseForm.amountLabel(item.unit) }}</label>
                     <div class="flat-input-box">
                       <input
                         type="number"
@@ -425,10 +519,10 @@ async function handleSavePlanPreset() {
                     </div>
                   </div>
                   <div class="flat-field">
-                    <label class="flat-label">给药途径</label>
+                    <label class="flat-label">{{ t.doseForm.routeLabel }}</label>
                     <VlSelect
                       v-model="item.route"
-                      :options="routesForDrugId(item.drug_id, item.route, item.unit).map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                      :options="routesForDrugId(item.drug_id, item.route, item.unit).map((r) => ({ value: r.route, label: getLocalizedRouteLabel(r.route, locale) }))"
                     />
                   </div>
                 </div>
@@ -436,15 +530,15 @@ async function handleSavePlanPreset() {
             </div>
 
             <div class="flat-field">
-              <label class="flat-label">用药时间（默认当前时间）</label>
+              <label class="flat-label">{{ t.doseForm.planTimeLabel }}</label>
               <VlDateTimePicker v-model="dateTime" />
             </div>
 
             <div class="quick-chips">
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(0)">现在</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(30)">30 分钟前</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(60)">1 小时前</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(720)">12 小时前</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(0)">{{ t.doseForm.quickNow }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(30)">{{ t.doseForm.quick30m }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(60)">{{ t.doseForm.quick1h }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(720)">{{ t.doseForm.quick12h }}</button>
             </div>
 
             <button
@@ -455,7 +549,7 @@ async function handleSavePlanPreset() {
               @click="handleSavePlanPreset"
             >
               <VlIcon name="check" :size="14" />
-              <span>{{ saving ? '保存中…' : `按当前时间一键记录（${draftPlanItems.length} 项）` }}</span>
+              <span>{{ saving ? t.doseForm.savingBtn : t.doseForm.savePlanBtn(draftPlanItems.length) }}</span>
             </button>
           </div>
         </template>
@@ -465,24 +559,86 @@ async function handleSavePlanPreset() {
           <div class="selected-banner shape-rect">
             <div class="sel-meta">
               <strong class="sel-name">
-                {{ selectedDrug.zh_name || selectedDrug.name }}
-                <small v-if="selectedDrug.zh_name && selectedDrug.zh_name !== selectedDrug.name" class="pick-zh"> · {{ selectedDrug.name }}</small>
+                {{ getDrugPrimaryName(selectedDrug, locale) }}
+                <small v-if="getDrugSecondaryName(selectedDrug, locale)" class="pick-zh"> · {{ getDrugSecondaryName(selectedDrug, locale) }}</small>
               </strong>
-              <span class="sel-sub">{{ selectedDrug.group_id ? `曲线分组：${selectedDrug.group_id}` : selectedDrug.drug_id }}</span>
+              <span class="sel-sub">{{ selectedDrug.group_id ? t.doseForm.groupPrefix(selectedDrug.group_id) : selectedDrug.drug_id }}</span>
             </div>
-            <button type="button" class="flat-btn" @click="selectedDrug = null">更换</button>
+            <button type="button" class="flat-btn" @click="isMobile ? (mobilePickerOpen = true) : (selectedDrug = null)">{{ t.doseForm.changeDrugBtn }}</button>
           </div>
 
           <div class="form-body">
+            <!-- Journal 4-Tier Harm-Reduction Dosage Range (Light / Common / Strong / Dangerous) -->
+            <div v-if="selectedJournalTiers" class="tier-box shape-rect">
+              <div class="tier-head">
+                <span class="tier-title">{{ isEn ? 'Dosage Tiers' : '使用区间' }}</span>
+                <span v-if="liveDoseEval" class="tier-live-badge shape-pill" :style="{ color: liveDoseEval.color }">
+                  <span class="live-dots">
+                    <span
+                      v-for="n in Math.min(12, liveDoseEval.dots)"
+                      :key="n"
+                      class="mini-dot shape-circle"
+                      :style="{ backgroundColor: liveDoseEval.color }"
+                    />
+                  </span>
+                  <span>
+                    {{
+                      liveDoseEval.tier === 'danger'
+                        ? (isEn ? 'Danger' : '危险')
+                        : liveDoseEval.tier === 'strong'
+                          ? (isEn ? 'Strong' : '重')
+                          : liveDoseEval.tier === 'common'
+                            ? (isEn ? 'Common' : '常规')
+                            : (isEn ? 'Light' : '轻')
+                    }}
+                    <template v-if="liveDoseEval.dangerRatio >= 1.5"> {{ liveDoseEval.dangerRatio.toFixed(1) }}×</template>
+                  </span>
+                </span>
+              </div>
+              <div class="tier-grid">
+                <div class="tier-cell shape-rect" :class="{ active: liveDoseEval?.tier === 'light' }" data-tier="light">
+                  <span class="tier-name">{{ isEn ? 'Light' : '轻' }}</span>
+                  <strong class="tier-val">&lt; {{ formatDoseAmount(selectedJournalTiers.common) }} {{ selectedJournalTiers.unit }}</strong>
+                </div>
+                <div class="tier-cell shape-rect" :class="{ active: liveDoseEval?.tier === 'common' }" data-tier="common">
+                  <span class="tier-name">{{ isEn ? 'Common' : '常规' }}</span>
+                  <strong class="tier-val">{{ formatDoseAmount(selectedJournalTiers.common) }}–{{ formatDoseAmount(selectedJournalTiers.strong) }}</strong>
+                </div>
+                <div class="tier-cell shape-rect" :class="{ active: liveDoseEval?.tier === 'strong' }" data-tier="strong">
+                  <span class="tier-name">{{ isEn ? 'Strong' : '重' }}</span>
+                  <strong class="tier-val">{{ formatDoseAmount(selectedJournalTiers.strong) }}–{{ formatDoseAmount(selectedJournalTiers.danger) }}</strong>
+                </div>
+                <div class="tier-cell shape-rect" :class="{ active: liveDoseEval?.tier === 'danger' }" data-tier="danger">
+                  <span class="tier-name">{{ isEn ? 'Danger' : '危险' }}</span>
+                  <strong class="tier-val">≥ {{ formatDoseAmount(selectedJournalTiers.danger) }} {{ selectedJournalTiers.unit }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live DDI Interaction Alert against Recent 24h Doses -->
+            <div v-if="pendingDdiAlerts.length > 0" class="ddi-alert-stack">
+              <div
+                v-for="al in pendingDdiAlerts"
+                :key="al.id"
+                class="ddi-alert-card shape-rect"
+                :data-sev="al.severity"
+              >
+                <div class="ddi-alert-head">
+                  <VlIcon name="warning" :size="13" />
+                  <strong>{{ isEn ? `Interaction with ${al.otherName}` : `与近期 ${al.otherName} 存在联用风险` }}</strong>
+                </div>
+                <p class="ddi-alert-desc">{{ al.summary }}</p>
+              </div>
+            </div>
             <div class="grid-2">
               <div v-if="!isPatchRemoveRoute" class="flat-field">
-                <label class="flat-label">剂量 ({{ currentDoseUnit }})</label>
+                <label class="flat-label">{{ t.doseForm.amountLabel(currentDoseUnit) }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
                     step="any"
                     min="0"
-                    placeholder="输入剂量"
+                    :placeholder="t.doseForm.amountPlaceholder"
                     class="flat-input"
                     :value="doseAmount"
                     @input="doseAmount = ($event.target as HTMLInputElement).value"
@@ -491,10 +647,10 @@ async function handleSavePlanPreset() {
               </div>
 
               <div class="flat-field" :style="isPatchRemoveRoute ? 'grid-column: span 2' : ''">
-                <label class="flat-label">给药途径</label>
+                <label class="flat-label">{{ t.doseForm.routeLabel }}</label>
                 <VlSelect
                   v-model="selectedRoute"
-                  :options="availableRoutes.map((r) => ({ value: r.route, label: `${formatRouteLabel(r.route)} (${r.unit})` }))"
+                  :options="availableRoutes.map((r) => ({ value: r.route, label: `${getLocalizedRouteLabel(r.route, locale)} (${r.unit})` }))"
                 />
               </div>
             </div>
@@ -507,15 +663,15 @@ async function handleSavePlanPreset() {
             />
 
             <div class="flat-field">
-              <label class="flat-label">用药时间（本地时间）</label>
+              <label class="flat-label">{{ t.doseForm.doseTimeLabel }}</label>
               <VlDateTimePicker v-model="dateTime" />
             </div>
 
             <div class="quick-chips">
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(0)">现在</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(30)">30 分钟前</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(60)">1 小时前</button>
-              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(720)">12 小时前</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(0)">{{ t.doseForm.quickNow }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(30)">{{ t.doseForm.quick30m }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(60)">{{ t.doseForm.quick1h }}</button>
+              <button type="button" class="chip-pill shape-pill" @click="setQuickOffset(720)">{{ t.doseForm.quick12h }}</button>
             </div>
 
             <button
@@ -526,18 +682,75 @@ async function handleSavePlanPreset() {
               @click="handleSave"
             >
               <VlIcon name="check" :size="14" />
-              <span>{{ saving ? '保存中…' : '保存并查看浓度曲线' }}</span>
+              <span>{{ saving ? t.doseForm.savingBtn : t.doseForm.saveAndViewBtn }}</span>
             </button>
           </div>
         </template>
 
         <div v-else class="form-empty">
           <div class="empty-dot shape-circle" />
-          <div class="empty-title">请先选择一种物质或套用计划</div>
-          <div class="empty-desc">在左侧搜索点击任意药物，或点击上方已保存的周期方案直接套用剂量与给药途径。</div>
+          <div class="empty-title">{{ t.doseForm.emptyTitle }}</div>
+          <div class="empty-desc">{{ t.doseForm.emptyDesc }}</div>
         </div>
       </div>
     </div>
+
+    <!-- Mobile Substance Picker Dialog -->
+    <VlDialog
+      :open="mobilePickerOpen"
+      :title="isEn ? 'Select Substance' : '选择物质'"
+      width="min(460px, 94vw)"
+      @update:open="(v) => (mobilePickerOpen = v)"
+    >
+      <div class="dialog-picker-body">
+        <VlInput
+          :model-value="searchQuery"
+          shape="pill"
+          prefix-icon="search"
+          clearable
+          :placeholder="t.doseForm.searchPlaceholder"
+          @update:model-value="(val) => { searchQuery = val; displayedCount = 60 }"
+        />
+
+        <VlSegmentedControl
+          v-model="activeSource"
+          :options="sourceOptions"
+          size="md"
+          surface="activity"
+          full-width
+        />
+
+        <VlScrollArea class="dialog-picker-scroll">
+          <div class="picker-list">
+            <button
+              v-for="drug in displayDrugs"
+              :key="`dlg-${drug.drug_id}`"
+              type="button"
+              class="pick-row shape-rect"
+              :class="{ active: selectedDrug?.drug_id === drug.drug_id }"
+              @click="selectDrug(drug)"
+            >
+              <span class="pick-bar shape-rect" />
+              <span class="pick-name">
+                {{ getDrugPrimaryName(drug, locale) }}
+                <small v-if="getDrugSecondaryName(drug, locale)" class="pick-zh"> · {{ getDrugSecondaryName(drug, locale) }}</small>
+              </span>
+              <span v-if="drug.group_id || drug.category" class="pick-group shape-pill">{{ drug.group_id || drug.category }}</span>
+              <span class="pick-unit">{{ drug.dose_unit }}</span>
+            </button>
+
+            <button
+              v-if="hasMore"
+              type="button"
+              class="load-more-btn shape-rect"
+              @click="displayedCount += 60"
+            >
+              {{ t.doseForm.loadMore(filteredDrugs.length - displayedCount) }}
+            </button>
+          </div>
+        </VlScrollArea>
+      </div>
+    </VlDialog>
   </div>
 </template>
 
@@ -546,6 +759,191 @@ async function handleSavePlanPreset() {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dose-grid.mobile-single {
+  grid-template-columns: 1fr;
+}
+
+.mobile-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--divider-strong);
+  text-align: left;
+}
+
+.mpt-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mpt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mpt-label {
+  font-size: var(--ui-font-xs);
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.mpt-val {
+  font-size: var(--ui-font-md);
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dialog-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialog-picker-scroll {
+  height: min(52dvh, 380px);
+  border: 1px solid var(--divider-hairline);
+  background-color: var(--bg-base);
+}
+
+.tier-box {
+  padding: 9px 10px;
+  background-color: var(--bg-activity);
+  border: 1px solid var(--divider-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tier-title {
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.tier-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  padding: 1px 8px;
+  background-color: var(--bg-surface);
+}
+
+.live-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .tier-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.tier-cell {
+  padding: 6px 7px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--divider-hairline);
+  border-top: 3px solid var(--divider-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tier-cell[data-tier='light'] { border-top-color: #16A34A; }
+.tier-cell[data-tier='common'] { border-top-color: #0284C7; }
+.tier-cell[data-tier='strong'] { border-top-color: #D97706; }
+.tier-cell[data-tier='danger'] { border-top-color: #DC2626; }
+
+.tier-cell.active {
+  background-color: var(--bg-elevated);
+  border-color: var(--text-primary);
+}
+
+.tier-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.tier-val {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ddi-alert-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ddi-alert-card {
+  padding: 8px 10px;
+  background-color: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.32);
+  border-left: 4px solid #DC2626;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ddi-alert-card[data-sev='caution'] {
+  background-color: rgba(217, 119, 6, 0.08);
+  border-color: rgba(217, 119, 6, 0.32);
+  border-left-color: #D97706;
+}
+
+.ddi-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-font-xs);
+  color: #DC2626;
+}
+
+.ddi-alert-card[data-sev='caution'] .ddi-alert-head {
+  color: #D97706;
+}
+
+.ddi-alert-desc {
+  font-size: var(--ui-font-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .view-header {

@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { VlTitleBar, VlIcon } from '@valance-ui/vue'
+import { VlTitleBar, VlIcon, VlIconButton } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useSimulation } from '../../composables/useSimulation'
 import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useDoseHistory } from '../../composables/useDoseHistory'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { usePlan } from '../../composables/usePlan'
 import { formatConcentration } from '../../engine'
+import {
+  getDrugPrimaryName,
+  getLocalizedEffectPhaseLabel,
+  resolveDisplayDrugName,
+  useTvpI18n,
+} from '../../i18n'
+
+const { t, locale } = useTvpI18n()
 
 const {
   isMobile,
@@ -28,22 +37,45 @@ const {
 const sim = useSimulation()
 const eff = useEffectSimulation()
 const { doses } = useDoseHistory()
+const { allDrugs } = useDrugLibrary()
 const { startNew: startNewPlan } = usePlan()
+
+const desktopActiveTabTitle = computed(() => {
+  const tab = activeTab.value
+  switch (tab.kind) {
+    case 'curve': return t.value.tabs.curve
+    case 'add-dose': return t.value.tabs.addDose
+    case 'credits': return t.value.tabs.creditsTitle
+    case 'help': return locale.value === 'en' ? 'Help & DDI' : '帮助与安全'
+    case 'drug-detail':
+      return resolveDisplayDrugName(tab.drugId || '', tab.title, allDrugs.value, locale.value)
+    default: return tab.title
+  }
+})
 
 const desktopCenterText = computed(() => {
   if (activeTab.value.kind !== 'curve') {
-    return `${activeTab.value.subtitle ?? 'VALENCE'} / ${activeTab.value.title}`
+    return `${activeTab.value.subtitle ?? 'VALENCE'} / ${desktopActiveTabTitle.value}`
   }
   const first = sim.summaries.value[0]
   if (first) {
     const val = first.calibratedCurrent ?? first.current
-    return `${first.zhName || first.name} ${formatConcentration(val, first.unit)} · ${doses.value.length} 条记录`
+    const drugName = getDrugPrimaryName(
+      { drug_id: allDrugs.value.find(d => d.name === first.name || d.group_id === first.groupId)?.drug_id, name: first.name, zhName: first.zhName },
+      locale.value,
+    )
+    return `${drugName} ${formatConcentration(val, first.unit)} · ${t.value.titleBar.desktop.recordsSuffix(doses.value.length)}`
   }
   const effFirst = eff.effectSummaries.value[0]
   if (effFirst) {
-    return `${effFirst.zhName || effFirst.name} ${effFirst.phaseLabel} ${Math.round(effFirst.currentIntensity * 100)}% · ${doses.value.length} 条记录`
+    const drugName = getDrugPrimaryName(
+      { drugId: effFirst.drugId, name: effFirst.name, zhName: effFirst.zhName },
+      locale.value,
+    )
+    const phaseLabel = getLocalizedEffectPhaseLabel(effFirst.phase, locale.value)
+    return `${drugName} ${phaseLabel} ${Math.round(effFirst.currentIntensity * 100)}% · ${t.value.titleBar.desktop.recordsSuffix(doses.value.length)}`
   }
-  return `Valence · ${doses.value.length} 条用药记录`
+  return t.value.titleBar.desktop.fallbackRecords(doses.value.length)
 })
 
 const mobileTitle = computed(() => {
@@ -51,29 +83,35 @@ const mobileTitle = computed(() => {
     case 'curve': {
       const hasPk = sim.rawResults.value.length > 0
       const hasEff = eff.hasEffectDoses.value
-      if (hasEff && !hasPk) return '药效曲线'
-      if (hasEff && hasPk) return '浓度与药效'
-      return '浓度曲线'
+      if (hasEff && !hasPk) return t.value.titleBar.mobile.curveEffect
+      if (hasEff && hasPk) return t.value.titleBar.mobile.curveBoth
+      return t.value.titleBar.mobile.curvePk
     }
-    case 'records': return mobileRecordsSubTab.value === 'plans' ? '周期方案' : '用药记录'
-    case 'calibration': return '血检校准'
+    case 'records':
+      return mobileRecordsSubTab.value === 'plans'
+        ? t.value.titleBar.mobile.recordsPlans
+        : t.value.titleBar.mobile.recordsHistory
+    case 'calibration':
+      return t.value.titleBar.mobile.calibration
+    case 'help':
+      return locale.value === 'en' ? 'Help & DDI' : '帮助与安全'
   }
 })
 
 const mobileAction = computed<{ label: string; run: () => void }>(() => {
   if (mobileTab.value === 'records' && mobileRecordsSubTab.value === 'plans') {
     return {
-      label: '新建方案',
+      label: t.value.titleBar.quickActions.newPlan,
       run: () => {
         startNewPlan()
-        openPlanEditorTab('新建方案')
+        openPlanEditorTab(t.value.tabs.planNew)
       },
     }
   }
   if (mobileTab.value === 'calibration') {
-    return { label: '录入血检', run: () => openLabSheet(null) }
+    return { label: t.value.titleBar.quickActions.addLab, run: () => openLabSheet(null) }
   }
-  return { label: '记录用药', run: () => openAddDoseTab() }
+  return { label: t.value.titleBar.quickActions.logDose, run: () => openAddDoseTab() }
 })
 </script>
 
@@ -87,20 +125,40 @@ const mobileAction = computed<{ label: string; run: () => void }>(() => {
     :left-active="isMobile ? mobileDrawerOpen : leftShown"
     :right-active="rightShown"
     :show-right-toggle="!isMobile"
-    :left-title="isMobile ? '呼出左侧边栏（物质库与设置）' : '显示/隐藏左侧面板 (Ctrl+B)'"
-    right-title="显示/隐藏右侧血检与检查器 (Ctrl+Shift+B)"
+    :left-title="isMobile ? t.titleBar.leftTitleMobile : t.titleBar.leftTitleDesktop"
+    :right-title="t.titleBar.rightTitleDesktop"
     @toggle-left="isMobile ? toggleMobileDrawer() : toggleLeftPanel()"
     @toggle-right="toggleRightPanel"
   >
-    <template v-if="isMobile" #right>
-      <button
-        type="button"
-        class="mobile-action-pill shape-pill"
-        @click="mobileAction.run"
-      >
-        <VlIcon name="plus" :size="12" />
-        <span>{{ mobileAction.label }}</span>
-      </button>
+    <template #right>
+      <template v-if="isMobile">
+        <button
+          type="button"
+          class="mobile-action-pill shape-pill"
+          @click="mobileAction.run"
+        >
+          <VlIcon name="plus" :size="12" />
+          <span>{{ mobileAction.label }}</span>
+        </button>
+      </template>
+      <template v-else>
+        <VlIconButton
+          icon="panel-left"
+          size="sm"
+          tone="primary"
+          :active="leftShown"
+          :title="t.titleBar.leftTitleDesktop"
+          @click="toggleLeftPanel()"
+        />
+        <VlIconButton
+          icon="panel-right"
+          size="sm"
+          tone="secondary"
+          :active="rightShown"
+          :title="t.titleBar.rightTitleDesktop"
+          @click="toggleRightPanel()"
+        />
+      </template>
     </template>
   </VlTitleBar>
 </template>

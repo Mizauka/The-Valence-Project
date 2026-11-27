@@ -6,15 +6,22 @@ import {
   type ActivitySection,
   type MobileDrawerSection,
 } from '../../composables/useWorkbench'
+import { useTvpI18n } from '../../i18n'
+
+const { t, locale } = useTvpI18n()
 
 const {
   isMobile,
   activitySection,
   leftShown,
   mobileDrawerSection,
+  activeTab,
   setActivitySection,
   setMobileDrawerSection,
+  openHelpTab,
 } = useWorkbench()
+
+const isEn = computed(() => locale.value === 'en')
 
 const topItems = computed<ActivityBarItem[]>(() => {
   if (isMobile.value) {
@@ -22,9 +29,16 @@ const topItems = computed<ActivityBarItem[]>(() => {
       {
         id: 'library',
         icon: 'flask',
-        label: '物质参数库',
-        title: '物质参数库',
+        label: t.value.nav.activity.library,
+        title: t.value.nav.activity.library,
         active: mobileDrawerSection.value === 'library',
+      },
+      {
+        id: 'colors',
+        icon: 'palette',
+        label: isEn.value ? 'Substance Colors' : '物质配色',
+        title: isEn.value ? 'Substance Colors' : '物质配色',
+        active: mobileDrawerSection.value === 'colors',
       },
     ]
   }
@@ -32,23 +46,30 @@ const topItems = computed<ActivityBarItem[]>(() => {
     {
       id: 'history',
       icon: 'clock',
-      label: '用药记录',
-      title: '用药记录',
+      label: t.value.nav.activity.history,
+      title: t.value.nav.activity.history,
       active: leftShown.value && activitySection.value === 'history',
     },
     {
       id: 'library',
       icon: 'flask',
-      label: '物质参数库',
-      title: '物质参数库',
+      label: t.value.nav.activity.library,
+      title: t.value.nav.activity.library,
       active: leftShown.value && activitySection.value === 'library',
     },
     {
       id: 'plans',
       icon: 'calendar',
-      label: '周期用药方案',
-      title: '周期用药方案',
+      label: t.value.nav.activity.plans,
+      title: t.value.nav.activity.plans,
       active: leftShown.value && activitySection.value === 'plans',
+    },
+    {
+      id: 'colors',
+      icon: 'palette',
+      label: isEn.value ? 'Substance Colors' : '物质配色',
+      title: isEn.value ? 'Substance Colors' : '物质配色',
+      active: leftShown.value && activitySection.value === 'colors',
     },
   ]
 })
@@ -61,25 +82,40 @@ const bottomItems = computed<ActivityBarItem[]>(() => {
     ? mobileDrawerSection.value === 'settings'
     : leftShown.value && activitySection.value === 'settings'
 
-  return [
+  const list: ActivityBarItem[] = []
+  if (!isMobile.value) {
+    list.push({
+      id: 'help',
+      icon: 'help-circle',
+      label: isEn.value ? 'Help & DDI' : '帮助与相互作用',
+      title: isEn.value ? 'Help & DDI' : '帮助与相互作用',
+      active: activeTab.value.kind === 'help',
+    })
+  }
+  list.push(
     {
       id: 'credits',
       icon: 'heart',
-      label: '鸣谢与开源引用',
-      title: '鸣谢与开源引用',
+      label: t.value.nav.activity.credits,
+      title: t.value.nav.activity.credits,
       active: creditsActive,
     },
     {
       id: 'settings',
       icon: 'settings',
-      label: '外观与数据设置',
-      title: '外观与数据设置',
+      label: t.value.nav.activity.settings,
+      title: t.value.nav.activity.settings,
       active: settingsActive,
     },
-  ]
+  )
+  return list
 })
 
 function handleSelect(item: ActivityBarItem) {
+  if (item.id === 'help') {
+    openHelpTab()
+    return
+  }
   if (isMobile.value) {
     setMobileDrawerSection(item.id as MobileDrawerSection)
   } else {
@@ -93,7 +129,7 @@ function handleSelect(item: ActivityBarItem) {
     :items="topItems"
     :bottom-items="bottomItems"
     :mobile="isMobile"
-    aria-label="工作台活动栏"
+    :aria-label="t.nav.aria.activityBar"
     @select="handleSelect"
   />
 </template>

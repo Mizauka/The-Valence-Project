@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { VlDateTimePicker, VlEmptyState, VlIcon, VlScrollArea, VlSegmentedControl, VlSelect, VlTabs, type SegmentOption, type TabOption } from '@valance-ui/vue'
+import { VlButton, VlDateTimePicker, VlEmptyState, VlIcon, VlInput, VlScrollArea, VlSegmentedControl, VlSelect, VlTabs, type SegmentOption, type TabOption } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useCalibration, type CalibrationModelType } from '../../composables/useCalibration'
-import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
+import { useCalibrationForm, LAB_UNITS, type LabGroupOption } from '../../composables/useCalibrationForm'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { useSimulation } from '../../composables/useSimulation'
+import {
+  evaluateHrtTargetZone,
+  useAppPreferences,
+  type HrtTargetMode,
+} from '../../composables/useAppPreferences'
 import { useToast } from '../../composables/useToast'
 import {
   fromLocalDateTimeInputToHours,
   toLocalDateTimeInput,
   formatEpochHours,
 } from '../../composables/useDateTime'
-import { doseToMg, formatRouteLabel, type DoseExtras, type LabResult } from '../../engine'
+import { convertConcentration, doseToMg, type DoseExtras, type LabResult } from '../../engine'
 import { getWeightSync } from '../../services/engineStore'
+import { getLocalizedRouteLabel, resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 import DoseRouteExtrasFields from '../workspace/DoseRouteExtrasFields.vue'
+
+const { t, locale } = useTvpI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -32,17 +41,90 @@ const { model, filteredLabs, setModel, removeLabById, clearLabs } = useCalibrati
 const calForm = useCalibrationForm()
 const { doses, editDose, deleteDose } = useDoseHistory()
 const { allDrugs } = useDrugLibrary()
+const sim = useSimulation()
+const {
+  hrtTarget,
+  activeHrtTarget,
+  setHrtTargetMode,
+  updateHrtTargetBands,
+  resetHrtTargetBands,
+} = useAppPreferences()
 const toast = useToast()
 
-const modelOptions: SegmentOption<CalibrationModelType>[] = [
-  { value: 'ratio', label: '比率插值' },
-  { value: 'ou-kalman', label: 'OU-卡尔曼' },
-]
+const isEn = computed(() => locale.value === 'en')
+const labGroupSearch = ref('')
 
-const rightTabs: TabOption<'calibration' | 'inspector'>[] = [
-  { value: 'calibration', label: '血检校准', icon: 'biotech' },
-  { value: 'inspector', label: '记录编辑', icon: 'sliders' },
-]
+const filteredDesktopGroups = computed(() => {
+  const q = labGroupSearch.value.trim().toLowerCase()
+  const list = calForm.groupOptions.value
+  if (!q) return list.slice(0, 30)
+  return list
+    .filter(g => g.id.toLowerCase().includes(q) || g.label.toLowerCase().includes(q) || g.sub.toLowerCase().includes(q))
+    .slice(0, 40)
+})
+
+function pickDesktopGroup(opt: LabGroupOption | null) {
+  if (!opt) {
+    calForm.groupId.value = ''
+    return
+  }
+  calForm.groupId.value = opt.id
+  if (LAB_UNITS.includes(opt.defaultUnit as (typeof LAB_UNITS)[number])) {
+    calForm.unit.value = opt.defaultUnit
+  }
+}
+
+const hrtModeOptions = computed<SegmentOption<HrtTargetMode>[]>(() => [
+  { value: 'none', label: isEn.value ? 'None' : '无目标' },
+  { value: 'feminizing', label: isEn.value ? 'Feminizing' : '女性化' },
+  { value: 'masculinizing', label: isEn.value ? 'Masculinizing' : '男性化' },
+])
+
+const activeHrtStatus = computed(() => {
+  const target = activeHrtTarget.value
+  if (!target) return null
+  const summary = sim.summaries.value.find(
+    s => s.groupId === target.groupId || s.name === target.groupId,
+  )
+  if (!summary) return null
+  const rawVal = summary.calibratedCurrent ?? summary.current
+  const inTargetUnit = convertConcentration(rawVal, summary.unit, target.unit)
+  const zone = evaluateHrtTargetZone(inTargetUnit, target.bands)
+  const zoneLabels: Record<typeof zone, { zh: string; en: string; color: string }> = {
+    below: { zh: '低于低区间', en: 'Below Low', color: '#64748B' },
+    low: { zh: '低区间', en: 'Low Range', color: '#0EA5E9' },
+    mid: { zh: '中区间 (目标)', en: 'Mid Range', color: '#16A34A' },
+    high: { zh: '高区间', en: 'High Range', color: '#D97706' },
+    above: { zh: '高于高区间', en: 'Above High', color: '#DC2626' },
+  }
+  const meta = zoneLabels[zone]
+  return {
+    valueText: `${inTargetUnit.toFixed(1)} ${target.unit}`,
+    label: isEn.value ? meta.en : meta.zh,
+    color: meta.color,
+  }
+})
+
+function onBandInput(
+  field: 'lowMin' | 'lowMax' | 'midMin' | 'midMax' | 'highMin' | 'highMax',
+  raw: string,
+) {
+  const mode = hrtTarget.value.mode
+  if (mode === 'none') return
+  const v = parseFloat(raw)
+  if (!Number.isFinite(v) || v < 0) return
+  updateHrtTargetBands(mode, { [field]: v })
+}
+
+const modelOptions = computed<SegmentOption<CalibrationModelType>[]>(() => [
+  { value: 'ratio', label: t.value.rightPanel.models.ratio },
+  { value: 'ou-kalman', label: t.value.rightPanel.models.ouKalman },
+])
+
+const rightTabs = computed<TabOption<'calibration' | 'inspector'>[]>(() => [
+  { value: 'calibration', label: t.value.rightPanel.tabs.calibration, icon: 'biotech' },
+  { value: 'inspector', label: t.value.rightPanel.tabs.inspector, icon: 'sliders' },
+])
 
 const rightTabSlide = computed(() =>
   rightTab.value === 'inspector' ? 'vl-slide-h-next' : 'vl-slide-h-prev',
@@ -74,18 +156,18 @@ async function handleSaveLab() {
   const ok = await calForm.save()
   if (ok) {
     showLabForm.value = false
-    toast.success(isEdit ? '已更新血检校准记录' : '已添加血检校准记录')
+    toast.success(isEdit ? t.value.rightPanel.toasts.labUpdated : t.value.rightPanel.toasts.labAdded)
   }
 }
 
 async function handleRemoveLab(id: string) {
   await removeLabById(id)
-  toast.success('已删除血检记录')
+  toast.success(t.value.rightPanel.toasts.labDeleted)
 }
 
 async function handleClearLabs() {
   await clearLabs()
-  toast.success('已清空全部血检数据')
+  toast.success(t.value.rightPanel.toasts.labsCleared)
 }
 
 // ─── Dose Record Inspector State ──────────────────────────────────
@@ -156,7 +238,7 @@ async function handleSaveDose() {
     input_unit: activeUnit.value,
     ...(hasExtras ? { extras: { ...editExtras.value } } : {}),
   })
-  toast.success('已更新用药记录')
+  toast.success(t.value.rightPanel.toasts.doseUpdated)
 }
 
 async function handleDeleteDose() {
@@ -168,19 +250,19 @@ async function handleDeleteDose() {
   await deleteDose(activeDose.value.dose_id)
   editingDoseId.value = null
   confirmDelete.value = false
-  toast.success('已删除用药记录')
+  toast.success(t.value.rightPanel.toasts.doseDeleted)
 }
 </script>
 
 <template>
-  <aside class="right-panel shape-rect" aria-label="血检校准与记录检查器">
+  <aside class="right-panel shape-rect" :aria-label="t.nav.aria.rightPanel">
     <!-- Secondary Sidebar Header Tabs (Desktop) -->
     <VlTabs
       v-if="!hideHeader"
       :model-value="rightTab"
       :items="rightTabs"
       tone="secondary"
-      aria-label="检查器模式切换"
+      :aria-label="t.rightPanel.modeSwitchAria"
       @update:model-value="(val) => setRightTab(val as 'calibration' | 'inspector')"
     >
       <template #extra>
@@ -191,7 +273,7 @@ async function handleDeleteDose() {
           @click="showLabForm ? (showLabForm = false) : openNewLabForm()"
         >
           <VlIcon :name="showLabForm ? 'close' : 'plus'" :size="11" />
-          <span>{{ showLabForm ? '收起' : '添加' }}</span>
+          <span>{{ showLabForm ? t.rightPanel.collapseBtn : t.rightPanel.addBtn }}</span>
         </button>
       </template>
     </VlTabs>
@@ -203,7 +285,7 @@ async function handleDeleteDose() {
           <div v-if="calibrationOnly || rightTab === 'calibration'" key="tab-cal" class="tab-pane-stack">
             <section class="cal-section">
               <div class="sec-head">
-                <span class="sec-title">后验校准模型</span>
+                <span class="sec-title">{{ t.rightPanel.posteriorModel }}</span>
               </div>
               <VlSegmentedControl
                 :model-value="model"
@@ -211,18 +293,118 @@ async function handleDeleteDose() {
                 size="md"
                 surface="activity"
                 full-width
-                aria-label="校准算法"
+                :aria-label="t.rightPanel.modelAria"
                 @update:model-value="setModel"
               />
               <Transition name="panel-fade" mode="out-in">
                 <p :key="model" class="sec-desc">
-                  {{
-                    model === 'ou-kalman'
-                      ? 'OU-卡尔曼滤波 + RTS 反向平滑，自动生成 68% 与 95% 置信区间带。'
-                      : '基于实测值与预测值比率的分段线性插值，适合少量血检点。'
-                  }}
+                  {{ model === 'ou-kalman' ? t.rightPanel.modelDesc.ouKalman : t.rightPanel.modelDesc.ratio }}
                 </p>
               </Transition>
+            </section>
+
+            <!-- HRT Target Expectation Section (Feminizing / Masculinizing / None + Low / Mid / High editable bands) -->
+            <section class="cal-section hrt-target-section shape-rect">
+              <div class="sec-head">
+                <span class="sec-title">{{ isEn ? 'HRT Target' : 'HRT 期望目标' }}</span>
+                <VlButton
+                  v-if="activeHrtTarget"
+                  size="xs"
+                  variant="ghost"
+                  @click="resetHrtTargetBands(activeHrtTarget.mode)"
+                >
+                  {{ isEn ? 'Reset' : '恢复预设' }}
+                </VlButton>
+              </div>
+
+              <VlSegmentedControl
+                :model-value="hrtTarget.mode"
+                :options="hrtModeOptions"
+                size="md"
+                surface="activity"
+                full-width
+                :aria-label="isEn ? 'HRT target expectation' : 'HRT 期望目标'"
+                @update:model-value="(val) => setHrtTargetMode(val as HrtTargetMode)"
+              />
+
+              <template v-if="activeHrtTarget">
+                <div v-if="activeHrtStatus" class="hrt-status-row shape-rect">
+                  <span class="hrt-hormone-tag">
+                    {{ activeHrtTarget.groupId }}
+                  </span>
+                  <span class="hrt-zone-pill shape-pill" :style="{ color: activeHrtStatus.color }">
+                    {{ activeHrtStatus.valueText }} · {{ activeHrtStatus.label }}
+                  </span>
+                </div>
+
+                <div class="hrt-bands-grid">
+                  <div class="hrt-band-row" data-band="low">
+                    <span class="band-label">{{ isEn ? 'Low' : '低' }}</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.lowMin"
+                      @change="onBandInput('lowMin', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-sep">–</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.lowMax"
+                      @change="onBandInput('lowMax', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-unit">{{ activeHrtTarget.unit }}</span>
+                  </div>
+
+                  <div class="hrt-band-row" data-band="mid">
+                    <span class="band-label">{{ isEn ? 'Mid' : '中' }}</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.midMin"
+                      @change="onBandInput('midMin', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-sep">–</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.midMax"
+                      @change="onBandInput('midMax', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-unit">{{ activeHrtTarget.unit }}</span>
+                  </div>
+
+                  <div class="hrt-band-row" data-band="high">
+                    <span class="band-label">{{ isEn ? 'High' : '高' }}</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.highMin"
+                      @change="onBandInput('highMin', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-sep">–</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="band-input shape-rect"
+                      :value="activeHrtTarget.bands.highMax"
+                      @change="onBandInput('highMax', ($event.target as HTMLInputElement).value)"
+                    />
+                    <span class="band-unit">{{ activeHrtTarget.unit }}</span>
+                  </div>
+                </div>
+              </template>
             </section>
 
           <!-- Collapsible Inline Lab Entry Form -->
@@ -230,23 +412,23 @@ async function handleDeleteDose() {
             <div class="form-collapse-inner">
               <div class="inline-form shape-rect">
                 <div class="form-head">
-                  <span class="form-title">{{ calForm.editingId.value ? '编辑血检值' : '录入血检实测值' }}</span>
+                  <span class="form-title">{{ calForm.editingId.value ? t.rightPanel.labFormTitleEdit : t.rightPanel.labFormTitleAdd }}</span>
                 </div>
 
                 <div class="flat-field">
-                  <label class="flat-label">采血时间（本地）</label>
+                  <label class="flat-label">{{ t.rightPanel.labTimeLabel }}</label>
                   <VlDateTimePicker v-model="calForm.dateTime.value" />
                 </div>
 
                 <div class="grid-2">
                   <div class="flat-field">
-                    <label class="flat-label">实测浓度</label>
+                    <label class="flat-label">{{ t.rightPanel.concLabel }}</label>
                     <div class="flat-input-box">
                       <input
                         type="number"
                         step="any"
                         min="0"
-                        placeholder="如 180"
+                        :placeholder="t.rightPanel.concPlaceholder"
                         class="flat-input"
                         :value="calForm.concValue.value"
                         @input="calForm.concValue.value = ($event.target as HTMLInputElement).value"
@@ -255,7 +437,7 @@ async function handleDeleteDose() {
                   </div>
 
                   <div class="flat-field">
-                    <label class="flat-label">单位</label>
+                    <label class="flat-label">{{ t.rightPanel.unitLabel }}</label>
                     <VlSelect
                       :model-value="calForm.unit.value"
                       :options="LAB_UNITS.map((u) => ({ value: u, label: u }))"
@@ -264,20 +446,39 @@ async function handleDeleteDose() {
                   </div>
                 </div>
 
+                <!-- Desktop Searchable Substance Group List (matching DoseFormView style) -->
                 <div class="flat-field">
-                  <label class="flat-label">目标分组（如 E2 / CPA）</label>
-                  <div class="flat-input-box">
-                    <input
-                      list="valence-right-groups"
-                      placeholder="留空则应用于全部"
-                      class="flat-input"
-                      :value="calForm.groupId.value"
-                      @input="calForm.groupId.value = ($event.target as HTMLInputElement).value"
-                    />
+                  <label class="flat-label">{{ t.rightPanel.groupLabel }}</label>
+                  <VlInput
+                    v-model="labGroupSearch"
+                    shape="pill"
+                    prefix-icon="search"
+                    clearable
+                    :placeholder="isEn ? 'Search group...' : '搜索物质分组...'"
+                  />
+                  <div class="desktop-group-list shape-rect">
+                    <button
+                      type="button"
+                      class="dg-row shape-rect"
+                      :class="{ active: !calForm.groupId.value }"
+                      @click="pickDesktopGroup(null)"
+                    >
+                      <span class="dg-bar shape-rect" />
+                      <span class="dg-name">{{ t.rightPanel.allGroups }}</span>
+                    </button>
+                    <button
+                      v-for="opt in filteredDesktopGroups"
+                      :key="opt.id"
+                      type="button"
+                      class="dg-row shape-rect"
+                      :class="{ active: calForm.groupId.value.toLowerCase() === opt.id.toLowerCase() }"
+                      @click="pickDesktopGroup(opt)"
+                    >
+                      <span class="dg-bar shape-rect" />
+                      <span class="dg-name">{{ opt.label }}</span>
+                      <span class="dg-sub">{{ opt.sub }}</span>
+                    </button>
                   </div>
-                  <datalist id="valence-right-groups">
-                    <option v-for="g in calForm.availableGroups.value" :key="g" :value="g" />
-                  </datalist>
                 </div>
 
                 <button
@@ -288,7 +489,7 @@ async function handleDeleteDose() {
                   @click="handleSaveLab"
                 >
                   <VlIcon name="check" :size="13" />
-                  <span>{{ calForm.editingId.value ? '更新血检值' : '保存血检值' }}</span>
+                  <span>{{ calForm.editingId.value ? t.rightPanel.updateLabBtn : t.rightPanel.saveLabBtn }}</span>
                 </button>
               </div>
             </div>
@@ -297,19 +498,19 @@ async function handleDeleteDose() {
           <!-- Lab Results List -->
           <section class="cal-section">
             <div class="sec-head">
-              <span class="sec-title">实测血检记录 ({{ filteredLabs.length }})</span>
+              <span class="sec-title">{{ t.rightPanel.labRecordsCount(filteredLabs.length) }}</span>
               <button
                 v-if="filteredLabs.length"
                 type="button"
                 class="text-link danger"
                 @click="handleClearLabs"
               >
-                清空
+                {{ t.rightPanel.clearLabsBtn }}
               </button>
             </div>
 
             <div v-if="!filteredLabs.length" class="empty-note">
-              尚未添加血检实测值。点击右上角「添加」录入化验单数据，支持按分子量自动换算 pmol/L、nmol/L。
+              {{ t.rightPanel.labsEmptyHint }}
             </div>
 
             <div v-else class="lab-list">
@@ -323,14 +524,14 @@ async function handleDeleteDose() {
                 <div class="lab-main">
                   <div class="lab-top">
                     <strong class="lab-val">{{ lab.conc_value }} {{ lab.unit }}</strong>
-                    <span class="lab-group shape-pill">{{ lab.group_id || '全部' }}</span>
+                    <span class="lab-group shape-pill">{{ lab.group_id || t.rightPanel.allGroups }}</span>
                   </div>
                   <div class="lab-time">{{ formatEpochHours(lab.time_h) }}</div>
                 </div>
                 <button
                   type="button"
                   class="lab-del"
-                  title="删除记录"
+                  :title="t.rightPanel.deleteRecordTitle"
                   @click.stop="handleRemoveLab(lab.id)"
                 >
                   <VlIcon name="trash" :size="12" />
@@ -348,22 +549,22 @@ async function handleDeleteDose() {
               shape="clover-4"
               :morph-shapes="['clover-4', 'cookie-7', 'flower']"
               icon="sliders"
-              title="未选中用药记录"
-              description="在左侧时间线点击任意用药记录即可在此原地编辑剂量、途径与时刻，曲线会即时重算。"
+              :title="t.rightPanel.unselectedDoseTitle"
+              :description="t.rightPanel.unselectedDoseDesc"
             />
 
             <div v-else class="inspector-form">
             <div class="insp-header shape-rect">
               <span class="insp-accent shape-rect" />
               <div class="insp-titles">
-                <strong class="insp-name">{{ activeDose.drugName }}</strong>
+                <strong class="insp-name">{{ resolveDisplayDrugName(activeDose.drug_id, activeDose.drugName, allDrugs, locale) }}</strong>
                 <small class="insp-id">{{ activeDose.drug_id }}</small>
               </div>
             </div>
 
             <div class="grid-2">
               <div v-if="!isPatchRemoveRoute" class="flat-field">
-                <label class="flat-label">剂量 ({{ activeUnit }})</label>
+                <label class="flat-label">{{ t.rightPanel.doseAmountLabel(activeUnit) }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
@@ -377,10 +578,10 @@ async function handleDeleteDose() {
               </div>
 
               <div class="flat-field" :style="isPatchRemoveRoute ? 'grid-column: span 2' : ''">
-                <label class="flat-label">给药途径</label>
+                <label class="flat-label">{{ t.rightPanel.routeLabel }}</label>
                 <VlSelect
                   v-model="editRoute"
-                  :options="availableRoutes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                  :options="availableRoutes.map((r) => ({ value: r.route, label: getLocalizedRouteLabel(r.route, locale) }))"
                 />
               </div>
             </div>
@@ -393,7 +594,7 @@ async function handleDeleteDose() {
             />
 
             <div class="flat-field">
-              <label class="flat-label">用药时间（本地）</label>
+              <label class="flat-label">{{ t.rightPanel.doseTimeLabel }}</label>
               <VlDateTimePicker v-model="editDateTime" />
             </div>
 
@@ -406,7 +607,7 @@ async function handleDeleteDose() {
                 @click="handleSaveDose"
               >
                 <VlIcon name="check" :size="13" />
-                <span>保存修改</span>
+                <span>{{ t.rightPanel.saveChangesBtn }}</span>
               </button>
               <button
                 type="button"
@@ -415,7 +616,7 @@ async function handleDeleteDose() {
                 @click="handleDeleteDose"
               >
                 <VlIcon name="trash" :size="13" />
-                <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
+                <span>{{ confirmDelete ? t.rightPanel.confirmDeleteBtn : t.rightPanel.deleteBtn }}</span>
               </button>
             </div>
           </div>
@@ -769,5 +970,143 @@ async function handleDeleteDose() {
   display: flex;
   gap: 8px;
   margin-top: 4px;
+}
+
+.desktop-group-list {
+  margin-top: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+  border: 1px solid var(--divider-hairline);
+  background-color: var(--bg-base);
+  display: flex;
+  flex-direction: column;
+}
+
+.dg-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--divider-hairline);
+  text-align: left;
+  font-size: var(--ui-font-sm);
+}
+
+.dg-row.active {
+  background-color: var(--accent-primary-soft);
+}
+
+.dg-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background-color: transparent;
+}
+
+.dg-row.active .dg-bar {
+  background-color: var(--accent-primary);
+}
+
+.dg-name {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dg-sub {
+  font-size: var(--ui-font-xs);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.hrt-target-section {
+  padding: 10px;
+  background-color: var(--bg-activity);
+  border: 1px solid var(--divider-hairline);
+}
+
+.hrt-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--divider-hairline);
+  font-size: var(--ui-font-xs);
+  flex-wrap: wrap;
+}
+
+.hrt-hormone-tag {
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.hrt-zone-pill {
+  font-weight: 800;
+  padding: 1px 7px;
+  background-color: var(--bg-activity);
+  font-variant-numeric: tabular-nums;
+}
+
+.hrt-zone-muted {
+  color: var(--text-muted);
+}
+
+.hrt-bands-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hrt-band-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 12px 1fr auto;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  background-color: var(--bg-surface);
+  border-left: 3px solid var(--divider-strong);
+}
+
+.hrt-band-row[data-band='low'] { border-left-color: #0EA5E9; }
+.hrt-band-row[data-band='mid'] { border-left-color: #16A34A; }
+.hrt-band-row[data-band='high'] { border-left-color: #D97706; }
+
+.band-label {
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.band-input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  background-color: var(--bg-activity);
+  border: 1px solid var(--divider-hairline);
+  color: var(--text-primary);
+  font-size: var(--ui-font-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.band-sep {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--ui-font-xs);
+}
+
+.band-unit {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 </style>

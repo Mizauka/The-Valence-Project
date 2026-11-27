@@ -4,11 +4,14 @@ import { useWorkbench } from '../../composables/useWorkbench'
 import DoseHistoryPanel from './DoseHistoryPanel.vue'
 import DrugLibraryPanel from './DrugLibraryPanel.vue'
 import PlanListPanel from './PlanListPanel.vue'
+import SubstanceColorsPanel from './SubstanceColorsPanel.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import CreditsView from '../workspace/CreditsView.vue'
+import { useTvpI18n } from '../../i18n'
 
+const { t } = useTvpI18n()
 const { activitySection } = useWorkbench()
-const sectionOrder = ['history', 'library', 'plans', 'credits', 'settings']
+const sectionOrder = ['history', 'library', 'plans', 'colors', 'credits', 'settings']
 const dir = ref<'next' | 'prev'>('next')
 
 watch(activitySection, (next, prev) => {
@@ -25,11 +28,12 @@ const transitionName = computed(() =>
 </script>
 
 <template>
-  <aside class="left-sidebar shape-rect" aria-label="左侧工作面板">
+  <aside class="left-sidebar shape-rect" :aria-label="t.nav.aria.leftSidebar">
     <Transition :name="transitionName" mode="out-in">
       <DoseHistoryPanel v-if="activitySection === 'history'" key="history" />
       <DrugLibraryPanel v-else-if="activitySection === 'library'" key="library" />
       <PlanListPanel v-else-if="activitySection === 'plans'" key="plans" />
+      <SubstanceColorsPanel v-else-if="activitySection === 'colors'" key="colors" />
       <CreditsView v-else-if="activitySection === 'credits'" key="credits" in-sidebar />
       <SettingsPanel v-else key="settings" />
     </Transition>

@@ -19,11 +19,13 @@ import LeftSidebar from './components/panels/LeftSidebar.vue'
 import DoseHistoryPanel from './components/panels/DoseHistoryPanel.vue'
 import DrugLibraryPanel from './components/panels/DrugLibraryPanel.vue'
 import PlanListPanel from './components/panels/PlanListPanel.vue'
+import SubstanceColorsPanel from './components/panels/SubstanceColorsPanel.vue'
 import SettingsPanel from './components/panels/SettingsPanel.vue'
 import RightPanel from './components/panels/RightPanel.vue'
 import CenterWorkspace from './components/workspace/CenterWorkspace.vue'
 import CreditsView from './components/workspace/CreditsView.vue'
 import CurveWorkspace from './components/workspace/CurveWorkspace.vue'
+import HelpView from './components/workspace/HelpView.vue'
 import { useThemeMode } from './composables/useThemeMode'
 import {
   useWorkbench,
@@ -31,7 +33,9 @@ import {
 } from './composables/useWorkbench'
 import { useEngine } from './composables/useEngine'
 import { useReminders } from './composables/useReminders'
+import { useTvpI18n } from './i18n'
 
+const { t } = useTvpI18n()
 useThemeMode()
 const { init, error } = useEngine()
 const { initPwaAndReminders } = useReminders()
@@ -68,10 +72,10 @@ const {
   closeMobileSheet,
 } = useWorkbench()
 
-const mobileRecordsOptions: SegmentOption<MobileRecordsSubTab>[] = [
-  { value: 'history', label: '用药记录' },
-  { value: 'plans', label: '周期方案' },
-]
+const mobileRecordsOptions = computed<SegmentOption<MobileRecordsSubTab>[]>(() => [
+  { value: 'history', label: t.value.nav.mobileSubTabs.history },
+  { value: 'plans', label: t.value.nav.mobileSubTabs.plans },
+])
 
 // Preset 1: Seamless horizontal pure slide when switching the 3 mobile dock tabs
 const mobileDockDirection = computed<'next' | 'prev'>(() =>
@@ -79,7 +83,7 @@ const mobileDockDirection = computed<'next' | 'prev'>(() =>
 )
 
 // Preset 3 (Vertical): Directional slide + fade when switching mobile push-drawer sidebar views
-const drawerSectionOrder = ['library', 'credits', 'settings']
+const drawerSectionOrder = ['library', 'colors', 'credits', 'settings']
 const mobileDrawerDir = ref<'next' | 'prev'>('next')
 watch(mobileDrawerSection, (next, prev) => {
   const fromIdx = drawerSectionOrder.indexOf(prev)
@@ -151,7 +155,7 @@ onBeforeUnmount(() => {
     :open="mobileDrawerOpen"
     :disabled="mobileSheet !== null || mobileDockDetent !== 'docked'"
     :drawer-width="mobileDrawerWidth"
-    aria-label="物质库、鸣谢与设置侧边栏"
+    :aria-label="t.nav.aria.mobileDrawer"
     @update:open="setMobileDrawerOpen"
   >
     <template #drawer>
@@ -159,6 +163,7 @@ onBeforeUnmount(() => {
       <div class="mobile-drawer-content shape-rect">
         <Transition :name="mobileDrawerTransitionName" mode="out-in">
           <DrugLibraryPanel v-if="mobileDrawerSection === 'library'" key="drawer-library" />
+          <SubstanceColorsPanel v-else-if="mobileDrawerSection === 'colors'" key="drawer-colors" />
           <CreditsView v-else-if="mobileDrawerSection === 'credits'" key="drawer-credits" in-sidebar />
           <SettingsPanel v-else key="drawer-settings" />
         </Transition>
@@ -168,17 +173,17 @@ onBeforeUnmount(() => {
     <TitleBar />
 
     <div v-if="error" class="error-banner shape-rect">
-      引擎初始化失败：{{ error }}
+      {{ t.errors.engineInitPrefix }}{{ error }}
     </div>
 
     <!-- Animated 3-Tab Content Stage -->
     <div class="mobile-content-stage shape-rect">
       <VlSnapPager
         :model-value="mobileTab"
-        :pages="['curve', 'records', 'calibration']"
+        :pages="['curve', 'records', 'calibration', 'help']"
         :direction="mobileDockDirection"
         transition="fade"
-        aria-label="主界面分页"
+        :aria-label="t.nav.aria.mobileMainPager"
       >
         <template #default="{ pageId }">
           <!-- Tab 1: Concentration Curve -->
@@ -199,14 +204,14 @@ onBeforeUnmount(() => {
                 size="md"
                 surface="activity"
                 full-width
-                aria-label="切换记录或方案"
+                :aria-label="t.nav.aria.mobileRecordsSwitch"
               />
             </div>
             <div class="mobile-panel-body">
               <VlSnapPager
                 :model-value="mobileRecordsSubTab"
                 :pages="['history', 'plans']"
-                aria-label="记录与方案分页"
+                :aria-label="t.nav.aria.mobileRecordsPager"
               >
                 <template #default="{ pageId: subId }">
                   <DoseHistoryPanel v-if="subId === 'history'" hide-header />
@@ -217,8 +222,17 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Tab 3: Blood Lab Calibration -->
-          <div v-else class="mobile-tab-view">
+          <div v-else-if="pageId === 'calibration'" class="mobile-tab-view">
             <RightPanel hide-header calibration-only />
+          </div>
+
+          <!-- Tab 4: Help & DDI Harm Reduction -->
+          <div v-else class="mobile-tab-view">
+            <VlScrollArea class="mobile-scroll">
+              <div class="mobile-tab-pad">
+                <HelpView />
+              </div>
+            </VlScrollArea>
           </div>
         </template>
       </VlSnapPager>
@@ -249,8 +263,8 @@ onBeforeUnmount(() => {
       :dual-mode="isDual"
       :dual-side-ratio="dualSideRatio"
       :default-dual-side-ratio="DEFAULT_DUAL_SIDE_RATIO"
-      :left-sash-title="isDual ? '拖动调节 1-2 / 2-3 共享分屏比例 · 双击恢复 40/60' : '拖动调整左侧面板宽度 · 双击重置'"
-      :right-sash-title="isDual ? '拖动调节 2-3 / 1-2 共享分屏比例 · 双击恢复 40/60' : '拖动调整右侧面板宽度 · 双击重置'"
+      :left-sash-title="isDual ? t.app.sashDual : t.app.sashLeft"
+      :right-sash-title="isDual ? t.app.sashDual : t.app.sashRight"
       @update:left-width="setLeftWidth"
       @update:right-width="setRightWidth"
       @update:dual-side-ratio="setDualSideRatio"
@@ -266,7 +280,7 @@ onBeforeUnmount(() => {
       <template #center>
         <TabBar />
         <div v-if="error" class="error-banner shape-rect">
-          引擎初始化失败：{{ error }}
+          {{ t.errors.engineInitPrefix }}{{ error }}
         </div>
         <CenterWorkspace />
       </template>

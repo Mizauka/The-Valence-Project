@@ -3,10 +3,12 @@ import { ref, computed } from 'vue'
 import { VlIcon, VlScrollArea, VlSelect, VlTimePicker } from '@valance-ui/vue'
 import { usePlan, type PlanDose } from '../../composables/usePlan'
 import { matchesDrugQuery, useDrugLibrary } from '../../composables/useDrugLibrary'
+import { useAppPreferences } from '../../composables/useAppPreferences'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
 import { useReminders } from '../../composables/useReminders'
-import { formatRouteLabel, type DrugRecord } from '../../engine'
+import { type DrugRecord } from '../../engine'
+import { getDrugPrimaryName, getLocalizedRouteLabel, resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -26,9 +28,11 @@ const {
   removeDoseFromPlan,
 } = usePlan()
 const { allDrugs } = useDrugLibrary()
+const { showJournalDrugs } = useAppPreferences()
 const { closeTab } = useWorkbench()
 const toast = useToast()
 const { notificationPermission, requestNotificationPermission } = useReminders()
+const { t, locale } = useTvpI18n()
 
 async function toggleReminder() {
   if (!editingPlan.value) return
@@ -51,9 +55,10 @@ const durationD = ref('7')
 
 const filteredDrugs = computed(() => {
   const q = drugSearch.value.trim().toLowerCase()
+  const allowJournal = showJournalDrugs.value
   if (!q) return allDrugs.value.filter(d => d.source === 'hrt' || d.source === 'custom').slice(0, 18)
   return allDrugs.value
-    .filter(d => matchesDrugQuery(d, q))
+    .filter(d => (allowJournal || d.source !== 'journal') && matchesDrugQuery(d, q))
     .slice(0, 24)
 })
 
@@ -93,7 +98,7 @@ function addItem() {
 async function handleSave() {
   const saved = await savePlan()
   if (saved) {
-    toast.success(`方案「${saved.name}」已保存`)
+    toast.success(t.value.planEditor.savedToast(saved.name || t.value.plans.unnamed))
     closeTab('plan-editor')
   }
 }
@@ -109,28 +114,28 @@ function handleCancel() {
     <div v-if="!inSheet" class="view-header shape-rect">
       <div class="view-title-group">
         <span class="view-accent shape-rect" />
-        <h2 class="view-title">{{ selectedPlan ? '编辑用药方案' : '新建用药方案' }}</h2>
+        <h2 class="view-title">{{ selectedPlan ? t.planEditor.editTitle : t.planEditor.newTitle }}</h2>
       </div>
       <div class="head-actions">
-        <button type="button" class="flat-btn" @click="handleCancel">取消</button>
+        <button type="button" class="flat-btn" @click="handleCancel">{{ t.planEditor.cancel }}</button>
         <button type="button" class="flat-btn primary" @click="handleSave">
           <VlIcon name="check" :size="13" />
-          <span>保存方案</span>
+          <span>{{ t.planEditor.saveBtn }}</span>
         </button>
       </div>
     </div>
 
     <div class="editor-grid">
       <section class="editor-box shape-rect">
-        <div class="box-head">基本信息与已含药物 ({{ editingPlan.doses.length }})</div>
+        <div class="box-head">{{ t.planEditor.infoHeader(editingPlan.doses.length) }}</div>
         <div class="box-body">
           <div class="flat-field">
-            <label class="flat-label">方案名称</label>
+            <label class="flat-label">{{ t.planEditor.nameLabel }}</label>
             <div class="flat-input-box">
               <input
                 type="text"
                 class="flat-input"
-                placeholder="例如：常规周期方案"
+                :placeholder="t.planEditor.namePlaceholder"
                 :value="editingPlan.name"
                 @input="editingPlan.name = ($event.target as HTMLInputElement).value"
               />
@@ -138,12 +143,12 @@ function handleCancel() {
           </div>
 
           <div class="flat-field">
-            <label class="flat-label">描述（可选）</label>
+            <label class="flat-label">{{ t.planEditor.descLabel }}</label>
             <div class="flat-input-box">
               <input
                 type="text"
                 class="flat-input"
-                placeholder="例如：EV 每 5 天注射 5mg"
+                :placeholder="t.planEditor.descPlaceholder"
                 :value="editingPlan.description"
                 @input="editingPlan.description = ($event.target as HTMLInputElement).value"
               />
@@ -155,7 +160,7 @@ function handleCancel() {
             <div class="reminder-top">
               <span class="reminder-title">
                 <VlIcon name="bell" :size="13" />
-                <span>PWA 定时用药提醒</span>
+                <span>{{ t.planEditor.reminderTitle }}</span>
               </span>
               <button
                 type="button"
@@ -163,18 +168,18 @@ function handleCancel() {
                 :class="{ active: editingPlan.reminder.enabled }"
                 @click="toggleReminder"
               >
-                {{ editingPlan.reminder.enabled ? '已开启' : '未开启' }}
+                {{ editingPlan.reminder.enabled ? t.planEditor.reminderOn : t.planEditor.reminderOff }}
               </button>
             </div>
 
             <div v-if="editingPlan.reminder.enabled" class="grid-2">
               <div class="flat-field">
-                <label class="flat-label">提醒时刻</label>
+                <label class="flat-label">{{ t.planEditor.reminderTimeLabel }}</label>
                 <VlTimePicker v-model="editingPlan.reminder!.time" />
               </div>
 
               <div class="flat-field">
-                <label class="flat-label">重复周期（天）</label>
+                <label class="flat-label">{{ t.planEditor.reminderIntervalLabel }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
@@ -193,9 +198,9 @@ function handleCancel() {
           <div v-if="editingPlan.doses.length" class="added-list">
             <div v-for="(d, idx) in editingPlan.doses" :key="idx" class="added-row shape-rect">
               <div class="added-info">
-                <strong>{{ d.drugName }}</strong>
+                <strong>{{ resolveDisplayDrugName(d.drug_id, d.drugName, allDrugs, locale) }}</strong>
                 <small>
-                  {{ d.dose_amount }} {{ d.dose_unit }} · {{ formatRouteLabel(d.route) }} · 每 {{ d.interval_h }}h · 持续 {{ d.duration_d }} 天
+                  {{ t.planEditor.doseSummary(d.dose_amount, d.dose_unit, getLocalizedRouteLabel(d.route, locale), d.interval_h, d.duration_d) }}
                 </small>
               </div>
               <button type="button" class="del-btn" @click="removeDoseFromPlan(idx)">
@@ -204,19 +209,19 @@ function handleCancel() {
             </div>
           </div>
 
-          <div v-else class="flat-hint">尚未向此方案添加药物，请在右侧选择药物加入。</div>
+          <div v-else class="flat-hint">{{ t.planEditor.emptyDosesHint }}</div>
         </div>
       </section>
 
       <section class="editor-box shape-rect">
-        <div class="box-head">向方案添加药物</div>
+        <div class="box-head">{{ t.planEditor.addDrugHeader }}</div>
         <div class="box-body">
           <div class="flat-input-box pill">
             <VlIcon name="search" :size="13" style="color: var(--accent-primary-text); flex-shrink: 0" />
             <input
               type="text"
               class="flat-input"
-              placeholder="搜索药物（默认显示 HRT / 自定义）…"
+              :placeholder="t.planEditor.searchPlaceholder"
               :value="drugSearch"
               @input="drugSearch = ($event.target as HTMLInputElement).value"
             />
@@ -224,7 +229,7 @@ function handleCancel() {
               v-if="drugSearch"
               type="button"
               class="clear-dot shape-circle"
-              title="清空搜索"
+              :title="t.planEditor.clearSearchTitle"
               @click="drugSearch = ''"
             >
               <VlIcon name="close" :size="9" />
@@ -233,7 +238,7 @@ function handleCancel() {
 
           <VlScrollArea class="mini-drug-scroll shape-rect">
             <div class="mini-drug-list">
-              <div v-if="!filteredDrugs.length" class="mini-drug-empty">未找到匹配的药物</div>
+              <div v-if="!filteredDrugs.length" class="mini-drug-empty">{{ t.planEditor.emptyDrugs }}</div>
               <button
                 v-for="drug in filteredDrugs"
                 :key="drug.drug_id"
@@ -243,7 +248,7 @@ function handleCancel() {
                 @click="pickDrug(drug)"
               >
                 <span class="mini-row-bar shape-rect" />
-                <span class="mini-drug-name">{{ drug.zh_name || drug.name }}</span>
+                <span class="mini-drug-name">{{ getDrugPrimaryName(drug, locale) }}</span>
                 <small class="mini-drug-unit">{{ drug.dose_unit }}</small>
               </button>
             </div>
@@ -252,14 +257,14 @@ function handleCancel() {
           <template v-if="selectedDrug">
             <div class="grid-2">
               <div class="flat-field">
-                <label class="flat-label">剂量 ({{ activeUnit }})</label>
+                <label class="flat-label">{{ t.planEditor.amountLabel(activeUnit) }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
                     step="any"
                     min="0"
                     class="flat-input"
-                    placeholder="剂量"
+                    :placeholder="t.planEditor.amountPlaceholder"
                     :value="doseAmount"
                     @input="doseAmount = ($event.target as HTMLInputElement).value"
                   />
@@ -267,17 +272,17 @@ function handleCancel() {
               </div>
 
               <div class="flat-field">
-                <label class="flat-label">途径</label>
+                <label class="flat-label">{{ t.planEditor.routeLabel }}</label>
                 <VlSelect
                   v-model="doseRoute"
-                  :options="selectedDrug.routes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+                  :options="selectedDrug.routes.map((r) => ({ value: r.route, label: getLocalizedRouteLabel(r.route, locale) }))"
                 />
               </div>
             </div>
 
             <div class="grid-2">
               <div class="flat-field">
-                <label class="flat-label">间隔（小时）</label>
+                <label class="flat-label">{{ t.planEditor.intervalLabel }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
@@ -291,7 +296,7 @@ function handleCancel() {
               </div>
 
               <div class="flat-field">
-                <label class="flat-label">持续（天）</label>
+                <label class="flat-label">{{ t.planEditor.durationLabel }}</label>
                 <div class="flat-input-box">
                   <input
                     type="number"
@@ -313,7 +318,7 @@ function handleCancel() {
               @click="addItem"
             >
               <VlIcon name="plus" :size="13" />
-              <span>加入 {{ selectedDrug.name }}</span>
+              <span>{{ t.planEditor.addBtn(getDrugPrimaryName(selectedDrug, locale)) }}</span>
             </button>
           </template>
         </div>
@@ -321,10 +326,10 @@ function handleCancel() {
     </div>
 
     <div v-if="inSheet" class="sheet-footer-actions">
-      <button type="button" class="flat-btn" style="flex: 1" @click="handleCancel">取消</button>
+      <button type="button" class="flat-btn" style="flex: 1" @click="handleCancel">{{ t.planEditor.cancel }}</button>
       <button type="button" class="flat-btn primary" style="flex: 1.6" @click="handleSave">
         <VlIcon name="check" :size="13" />
-        <span>保存方案</span>
+        <span>{{ t.planEditor.saveBtn }}</span>
       </button>
     </div>
   </div>

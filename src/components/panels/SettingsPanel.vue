@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { VlIcon, VlPalettePicker, VlScrollArea, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
+import { computed, ref } from 'vue'
+import { VlIcon, VlPalettePicker, VlScrollArea, VlSegmentedControl, VlSwitch, type LocalePreference, type SegmentOption } from '@valance-ui/vue'
 import { useThemeMode, type ThemePreference, type AccentScheme } from '../../composables/useThemeMode'
+import { useAppPreferences } from '../../composables/useAppPreferences'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useSettingsData } from '../../composables/useSettingsData'
 import { useReminders } from '../../composables/useReminders'
+import { useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -14,6 +16,13 @@ withDefaults(
   {
     hideHeader: false,
   },
+)
+
+const { t, locale, localePreference, localeOptions, setLocale } = useTvpI18n()
+const { showJournalDrugs, setShowJournalDrugs } = useAppPreferences()
+
+const localeSegOptions = computed<SegmentOption<LocalePreference>[]>(() =>
+  localeOptions.value.map((o) => ({ value: o.value, label: o.label })),
 )
 
 const {
@@ -60,16 +69,16 @@ const {
 
 const confirmClearAll = ref(false)
 
-const themeOptions: SegmentOption<ThemePreference>[] = [
-  { value: 'system', label: '系统' },
-  { value: 'light', label: '亮色' },
-  { value: 'dark', label: '暗色' },
-]
+const themeOptions = computed<SegmentOption<ThemePreference>[]>(() => [
+  { value: 'system', label: t.value.settings.themeOptions.system },
+  { value: 'light', label: t.value.settings.themeOptions.light },
+  { value: 'dark', label: t.value.settings.themeOptions.dark },
+])
 
-const accentOptions: SegmentOption<AccentScheme>[] = [
-  { value: 'default', label: '默认' },
-  { value: 'swapped', label: '对调' },
-]
+const accentOptions = computed<SegmentOption<AccentScheme>[]>(() => [
+  { value: 'default', label: t.value.settings.accentOptions.default },
+  { value: 'swapped', label: t.value.settings.accentOptions.swapped },
+])
 
 async function handleClearAllRecords() {
   if (!confirmClearAll.value) {
@@ -86,16 +95,32 @@ async function handleClearAllRecords() {
 <template>
   <div class="settings-panel shape-rect">
     <div v-if="!hideHeader" class="panel-header shape-rect">
-      <span class="panel-title">设置与数据</span>
+      <span class="panel-title">{{ t.settings.title }}</span>
       <span class="panel-badge shape-pill">PREFERENCES</span>
     </div>
 
     <VlScrollArea class="settings-scroll">
       <div class="settings-body">
+        <!-- Interface Language -->
+        <section class="setting-item">
+          <div class="item-head">
+            <span class="item-label">{{ t.settings.languageLabel }}</span>
+            <span class="item-meta">{{ t.settings.languageSub }}</span>
+          </div>
+          <VlSegmentedControl
+            :model-value="localePreference"
+            :options="localeSegOptions"
+            variant="morph-grid"
+            :columns="2"
+            :aria-label="t.settings.languageLabel"
+            @update:model-value="(val) => setLocale(val)"
+          />
+        </section>
+
         <!-- Theme Mode -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">外观模式</span>
+            <span class="item-label">{{ t.settings.themeModeLabel }}</span>
             <span class="item-meta">
               {{ resolvedTheme === 'light' ? activeLightBgHex : activeDarkBgHex }}
             </span>
@@ -104,7 +129,7 @@ async function handleClearAllRecords() {
             :model-value="themePreference"
             :options="themeOptions"
             variant="morph-grid"
-            aria-label="外观模式"
+            :aria-label="t.settings.themeModeLabel"
             @select="(val, ev) => setThemePreference(val, ev)"
           />
         </section>
@@ -112,16 +137,16 @@ async function handleClearAllRecords() {
         <!-- Accent Swap -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">主题色对调</span>
+            <span class="item-label">{{ t.settings.accentSwapLabel }}</span>
             <span class="item-meta">
-              {{ accentScheme === 'default' ? '主橘 · 辅青' : '主青 · 辅橘' }}
+              {{ accentScheme === 'default' ? t.settings.accentPairDefault : t.settings.accentPairSwapped }}
             </span>
           </div>
           <VlSegmentedControl
             :model-value="accentScheme"
             :options="accentOptions"
             variant="morph-grid"
-            aria-label="主题色对调"
+            :aria-label="t.settings.accentSwapLabel"
             @select="(val, ev) => setAccentScheme(val, ev)"
           />
         </section>
@@ -134,8 +159,8 @@ async function handleClearAllRecords() {
         <!-- Body Weight -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">生理体重 (kg)</span>
-            <span class="item-meta">用于 Vd 换算</span>
+            <span class="item-label">{{ t.settings.weightLabel }}</span>
+            <span class="item-meta">{{ t.settings.weightMeta }}</span>
           </div>
           <div class="weight-row">
             <div class="flat-input-box" style="flex: 1">
@@ -151,24 +176,36 @@ async function handleClearAllRecords() {
               />
             </div>
             <button type="button" class="flat-btn primary" @click="saveWeight">
-              保存
+              {{ t.settings.weightSave }}
             </button>
           </div>
+        </section>
+
+        <!-- Journal Substance Library Visibility Toggle -->
+        <section class="setting-item">
+          <div class="item-head">
+            <span class="item-label">{{ locale === 'en' ? 'Journal Library' : 'Journal 物质库' }}</span>
+          </div>
+          <VlSwitch
+            :model-value="showJournalDrugs"
+            :label="locale === 'en' ? 'Show Journal substances' : '显示 Journal 类物质'"
+            @update:model-value="setShowJournalDrugs"
+          />
         </section>
 
         <!-- PWA & Medication Reminder Notifications -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">PWA 与用药提醒通知</span>
+            <span class="item-label">{{ t.settings.pwaTitle }}</span>
             <span class="item-meta">
               {{
                 !notificationSupported
-                  ? '需安装 PWA'
+                  ? t.settings.pwaNeedInstall
                   : notificationPermission === 'granted'
-                    ? '已授权推送'
+                    ? t.settings.pwaGranted
                     : notificationPermission === 'denied'
-                      ? '已拒绝'
-                      : '未开启'
+                      ? t.settings.pwaDenied
+                      : t.settings.pwaOff
               }}
             </span>
           </div>
@@ -180,7 +217,7 @@ async function handleClearAllRecords() {
               @click="requestNotificationPermission"
             >
               <VlIcon name="bell" :size="13" />
-              <span>{{ notificationPermission === 'granted' ? '通知已启用' : '开启提醒通知' }}</span>
+              <span>{{ notificationPermission === 'granted' ? t.settings.pwaEnabledBtn : t.settings.pwaEnableBtn }}</span>
             </button>
 
             <button
@@ -188,7 +225,7 @@ async function handleClearAllRecords() {
               class="flat-btn secondary"
               @click="sendTestNotification"
             >
-              <span>测试</span>
+              <span>{{ t.settings.pwaTestBtn }}</span>
             </button>
           </div>
 
@@ -199,29 +236,29 @@ async function handleClearAllRecords() {
             @click="promptInstallPWA"
           >
             <VlIcon name="download" :size="13" />
-            <span>安装 Valence 到桌面 / 主屏幕</span>
+            <span>{{ t.settings.pwaInstallBtn }}</span>
           </button>
 
           <div v-if="isStandalone" class="flat-hint">
-            当前正以独立 PWA 模式运行，周期方案到达设定时间后将自动推送提醒。
+            {{ t.settings.pwaStandaloneHint }}
           </div>
           <div v-else-if="isIOS" class="flat-hint">
-            iOS Safari 请点击底部「分享」→「添加到主屏幕」，从主屏幕打开即可支持离线运行与用药推送通知。
+            {{ t.settings.pwaIosHint }}
           </div>
           <div v-else class="flat-hint">
-            支持 PWA 离线安装；在「周期方案」中开启定时提醒后，到达设定时间将发送系统通知。
+            {{ t.settings.pwaDesktopHint }}
           </div>
         </section>
 
         <!-- Local Directory Sync (Desktop) -->
         <section v-if="fsSupported" class="setting-item">
           <div class="item-head">
-            <span class="item-label">本地目录同步</span>
-            <span class="item-meta">{{ savedDirName ? (dirPermissionGranted ? '已授权' : '待授权') : 'OPFS' }}</span>
+            <span class="item-label">{{ t.settings.dirSyncLabel }}</span>
+            <span class="item-meta">{{ savedDirName ? (dirPermissionGranted ? t.settings.dirGranted : t.settings.dirPending) : 'OPFS' }}</span>
           </div>
           <button type="button" class="flat-btn secondary" @click="syncToFolder">
             <VlIcon name="folder-open" :size="13" />
-            <span>选择同步文件夹</span>
+            <span>{{ t.settings.dirPickBtn }}</span>
           </button>
           <button
             v-if="savedDirName && !dirPermissionGranted"
@@ -229,27 +266,27 @@ async function handleClearAllRecords() {
             class="flat-btn"
             @click="reauthorizeDir"
           >
-            重新授权目录
+            {{ t.settings.dirReauthBtn }}
           </button>
           <div v-if="savedDirName" class="flat-hint">
-            同步路径：{{ savedDirName }}/data/
+            {{ t.settings.dirPathPrefix(savedDirName) }}
           </div>
         </section>
 
         <!-- JSON Backup -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">JSON 数据备份</span>
-            <span class="item-meta">全量导入导出</span>
+            <span class="item-label">{{ t.settings.backupLabel }}</span>
+            <span class="item-meta">{{ t.settings.backupMeta }}</span>
           </div>
           <div class="seg-row">
             <button type="button" class="flat-btn primary" :disabled="exporting" @click="doExport">
               <VlIcon name="download" :size="13" />
-              <span>{{ exporting ? '导出中…' : '导出' }}</span>
+              <span>{{ exporting ? t.settings.exporting : t.settings.exportBtn }}</span>
             </button>
             <button type="button" class="flat-btn" :disabled="importing" @click="triggerImport">
               <VlIcon name="upload" :size="13" />
-              <span>{{ importing ? '导入中…' : '导入' }}</span>
+              <span>{{ importing ? t.settings.importing : t.settings.importBtn }}</span>
             </button>
             <input
               ref="importInput"
@@ -265,13 +302,13 @@ async function handleClearAllRecords() {
         <!-- Clear All Dose Records -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">清空用药记录</span>
-            <span class="item-meta">当前 {{ doses.length }} 条</span>
+            <span class="item-label">{{ t.settings.clearAllLabel }}</span>
+            <span class="item-meta">{{ t.settings.clearAllCount(doses.length) }}</span>
           </div>
 
           <div v-if="confirmClearAll" class="seg-row">
             <button type="button" class="flat-btn" @click="confirmClearAll = false">
-              取消
+              {{ t.settings.cancelBtn }}
             </button>
             <button
               type="button"
@@ -280,7 +317,7 @@ async function handleClearAllRecords() {
               @click="handleClearAllRecords"
             >
               <VlIcon name="trash" :size="13" />
-              <span>确认清空全部</span>
+              <span>{{ t.settings.confirmClearBtn }}</span>
             </button>
           </div>
 
@@ -292,39 +329,39 @@ async function handleClearAllRecords() {
             @click="handleClearAllRecords"
           >
             <VlIcon name="trash" :size="13" />
-            <span>删除所有用药记录</span>
+            <span>{{ t.settings.deleteAllBtn }}</span>
           </button>
 
           <div class="flat-hint">
-            将永久删除全部历史给药记录（不影响物质库、周期方案与自定义物质）；建议先导出 JSON 备份。
+            {{ t.settings.clearAllWarn }}
           </div>
         </section>
 
         <!-- Reset Split Layout (Desktop 3-pane & Dual-pane) -->
         <section v-if="!isMobile" class="setting-item">
           <div class="item-head">
-            <span class="item-label">{{ isDual ? '双栏分屏比例' : '三栏分屏布局' }}</span>
-            <span class="item-meta">双击滑块也可重置</span>
+            <span class="item-label">{{ isDual ? t.settings.splitDualLabel : t.settings.splitDesktopLabel }}</span>
+            <span class="item-meta">{{ t.settings.splitMeta }}</span>
           </div>
           <button type="button" class="flat-btn secondary" @click="resetSplitLayout">
             <VlIcon name="reset" :size="13" />
-            <span>{{ isDual ? '恢复 4 / 6 默认比例' : '恢复默认三栏比例' }}</span>
+            <span>{{ isDual ? t.settings.resetDualBtn : t.settings.resetDesktopBtn }}</span>
           </button>
         </section>
 
         <!-- Acknowledgments & Open-Source Citations -->
         <section class="setting-item">
           <div class="item-head">
-            <span class="item-label">鸣谢与开源引用</span>
-            <span class="item-meta">模型 · 数据库 · 开源组件</span>
+            <span class="item-label">{{ t.settings.creditsLabel }}</span>
+            <span class="item-meta">{{ t.settings.creditsMeta }}</span>
           </div>
           <div class="credits-summary shape-rect">
-            <div class="credits-row"><strong>药代与数据库</strong><span>hrt.mahiro.uk · Oyama Journal · Transfeminine Science</span></div>
-            <div class="credits-row"><strong>开源技术栈</strong><span>Vue 3 · Valance UI · Vite · TypeScript · Vitest</span></div>
+            <div class="credits-row"><strong>{{ t.settings.creditsDataRow }}</strong><span>{{ t.settings.creditsDataVal }}</span></div>
+            <div class="credits-row"><strong>{{ t.settings.creditsStackRow }}</strong><span>{{ t.settings.creditsStackVal }}</span></div>
           </div>
           <button type="button" class="flat-btn secondary" @click="openCreditsTab">
             <VlIcon name="book" :size="13" />
-            <span>查看完整鸣谢与引用清单</span>
+            <span>{{ t.settings.viewCreditsBtn }}</span>
           </button>
         </section>
       </div>

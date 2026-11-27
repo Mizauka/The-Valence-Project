@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { VlDockSheet, type BottomDockItem } from '@valance-ui/vue'
 import { useWorkbench, type MobileTab } from '../../composables/useWorkbench'
+import { useTvpI18n } from '../../i18n'
 import DoseFormView from '../workspace/DoseFormView.vue'
 
-const dockItems: BottomDockItem[] = [
-  { id: 'curve', label: '曲线', icon: 'curve' },
-  { id: 'records', label: '记录', icon: 'clock' },
-  { id: 'calibration', label: '校准', icon: 'biotech' },
-]
+const { t, locale } = useTvpI18n()
+
+const dockItems = computed<BottomDockItem[]>(() => [
+  { id: 'curve', label: t.value.nav.mobileDock.curve, icon: 'curve' },
+  { id: 'records', label: t.value.nav.mobileDock.records, icon: 'clock' },
+  { id: 'calibration', label: t.value.nav.mobileDock.calibration, icon: 'biotech' },
+  { id: 'help', label: locale.value === 'en' ? 'Help' : '帮助', icon: 'help-circle' },
+])
 
 const { mobileTab, mobileDockDetent, setMobileTab, setMobileDockDetent } = useWorkbench()
 </script>
@@ -19,10 +24,10 @@ const { mobileTab, mobileDockDetent, setMobileTab, setMobileDockDetent } = useWo
     :active-nav="mobileTab"
     :half-ratio="0.6"
     :full-ratio="0.92"
-    title="记录用药"
+    :title="t.doseForm.dockSheetTitle"
     badge="DOSE"
     icon="plus"
-    aria-label="记录用药与底部主导航"
+    :aria-label="t.nav.aria.mobileDock"
     @update:detent="setMobileDockDetent"
     @update:active-nav="(id) => setMobileTab(id as MobileTab)"
   >

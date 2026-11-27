@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { VlTabBar, type TabBarItem, type IconName } from '@valance-ui/vue'
-import { useWorkbench, type WorkspaceTabKind } from '../../composables/useWorkbench'
+import { useWorkbench, type WorkspaceTab, type WorkspaceTabKind } from '../../composables/useWorkbench'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 
+const { t, locale } = useTvpI18n()
+const { allDrugs } = useDrugLibrary()
 const { openTabs, activeTabId, selectTab, closeTab, closeOtherTabs } = useWorkbench()
 
 function tabIcon(kind: WorkspaceTabKind): IconName {
@@ -13,13 +17,26 @@ function tabIcon(kind: WorkspaceTabKind): IconName {
     case 'plan-editor': return 'calendar'
     case 'custom-drug': return 'edit'
     case 'credits': return 'book'
+    case 'help': return 'help-circle'
+  }
+}
+
+function localizedTabTitle(tab: WorkspaceTab): string {
+  switch (tab.kind) {
+    case 'curve': return t.value.tabs.curve
+    case 'add-dose': return t.value.tabs.addDose
+    case 'credits': return t.value.tabs.creditsTitle
+    case 'help': return locale.value === 'en' ? 'Help & DDI' : '帮助与安全'
+    case 'drug-detail':
+      return resolveDisplayDrugName(tab.drugId || '', tab.title, allDrugs.value, locale.value)
+    default: return tab.title
   }
 }
 
 const mappedTabs = computed<TabBarItem[]>(() =>
   openTabs.value.map((tab) => ({
     id: tab.id,
-    title: tab.title,
+    title: localizedTabTitle(tab),
     subtitle: tab.subtitle,
     icon: tabIcon(tab.kind),
     tone: tab.kind === 'drug-detail' || tab.kind === 'plan-editor' ? 'secondary' : 'primary',
@@ -32,7 +49,7 @@ const mappedTabs = computed<TabBarItem[]>(() =>
   <VlTabBar
     :tabs="mappedTabs"
     :active-id="activeTabId"
-    aria-label="工作区标签页"
+    :aria-label="t.nav.aria.tabBar"
     @select="selectTab"
     @close="closeTab"
   >
@@ -40,10 +57,10 @@ const mappedTabs = computed<TabBarItem[]>(() =>
       <button
         type="button"
         class="tab-action-pill shape-pill"
-        title="关闭其他标签页"
+        :title="t.tabBar.cleanTabsTitle"
         @click="closeOtherTabs(activeTabId)"
       >
-        清理标签
+        {{ t.tabBar.cleanTabs }}
       </button>
     </template>
   </VlTabBar>

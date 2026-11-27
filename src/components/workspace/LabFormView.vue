@@ -1,17 +1,50 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { VlDateTimePicker, VlIcon, VlSelect } from '@valance-ui/vue'
-import { useCalibrationForm, LAB_UNITS } from '../../composables/useCalibrationForm'
+import { ref, computed, watch } from 'vue'
+import { VlButton, VlDateTimePicker, VlDialog, VlInput, VlScrollArea, VlSelect } from '@valance-ui/vue'
+import { useCalibrationForm, LAB_UNITS, type LabGroupOption } from '../../composables/useCalibrationForm'
 import { useCalibration } from '../../composables/useCalibration'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
+import { useTvpI18n } from '../../i18n'
 
 const calForm = useCalibrationForm()
 const { removeLabById } = useCalibration()
 const { editingLab, closeMobileSheet } = useWorkbench()
 const toast = useToast()
+const { t, locale } = useTvpI18n()
 
+const isEn = computed(() => locale.value === 'en')
 const confirmDelete = ref(false)
+const groupDialogOpen = ref(false)
+const groupSearch = ref('')
+
+const filteredGroupOptions = computed(() => {
+  const q = groupSearch.value.trim().toLowerCase()
+  const list = calForm.groupOptions.value
+  if (!q) return list.slice(0, 60)
+  return list
+    .filter(g => g.id.toLowerCase().includes(q) || g.label.toLowerCase().includes(q) || g.sub.toLowerCase().includes(q))
+    .slice(0, 80)
+})
+
+const selectedGroupDisplay = computed(() => {
+  const cur = calForm.groupId.value.trim()
+  if (!cur) return t.value.rightPanel.allGroups
+  const found = calForm.groupOptions.value.find(g => g.id.toLowerCase() === cur.toLowerCase())
+  return found ? found.label : cur
+})
+
+function pickGroup(opt: LabGroupOption | null) {
+  if (!opt) {
+    calForm.groupId.value = ''
+  } else {
+    calForm.groupId.value = opt.id
+    if (LAB_UNITS.includes(opt.defaultUnit as (typeof LAB_UNITS)[number])) {
+      calForm.unit.value = opt.defaultUnit
+    }
+  }
+  groupDialogOpen.value = false
+}
 
 watch(
   editingLab,
@@ -30,7 +63,7 @@ async function handleSave() {
   const isEdit = Boolean(calForm.editingId.value)
   const ok = await calForm.save()
   if (ok) {
-    toast.success(isEdit ? '已更新血检校准记录' : '已添加血检校准记录')
+    toast.success(isEdit ? t.value.rightPanel.toasts.labUpdated : t.value.rightPanel.toasts.labAdded)
     editingLab.value = null
     closeMobileSheet()
   }
@@ -44,7 +77,7 @@ async function handleDelete() {
   }
   await removeLabById(calForm.editingId.value)
   editingLab.value = null
-  toast.success('已删除血检记录')
+  toast.success(t.value.rightPanel.toasts.labDeleted)
   closeMobileSheet()
 }
 </script>
@@ -52,28 +85,23 @@ async function handleDelete() {
 <template>
   <div class="lab-sheet-form">
     <div class="flat-field">
-      <label class="flat-label">采血时间（本地）</label>
+      <label class="flat-label">{{ t.rightPanel.labTimeLabel }}</label>
       <VlDateTimePicker v-model="calForm.dateTime.value" />
     </div>
 
     <div class="grid-2">
-      <div class="flat-field">
-        <label class="flat-label">实测浓度</label>
-        <div class="flat-input-box">
-          <input
-            type="number"
-            step="any"
-            min="0"
-            placeholder="如 180"
-            class="flat-input"
-            :value="calForm.concValue.value"
-            @input="calForm.concValue.value = ($event.target as HTMLInputElement).value"
-          />
-        </div>
-      </div>
+      <VlInput
+        :model-value="calForm.concValue.value"
+        type="number"
+        step="any"
+        min="0"
+        :label="t.rightPanel.concLabel"
+        :placeholder="t.rightPanel.concPlaceholder"
+        @update:model-value="(val) => (calForm.concValue.value = val)"
+      />
 
       <div class="flat-field">
-        <label class="flat-label">单位</label>
+        <label class="flat-label">{{ t.rightPanel.unitLabel }}</label>
         <VlSelect
           :model-value="calForm.unit.value"
           :options="LAB_UNITS.map((u) => ({ value: u, label: u }))"
@@ -82,46 +110,86 @@ async function handleDelete() {
       </div>
     </div>
 
+    <!-- Mobile Substance Group Dialog Picker -->
     <div class="flat-field">
-      <label class="flat-label">目标分组（如 E2 / CPA）</label>
-      <div class="flat-input-box">
-        <input
-          list="valence-sheet-lab-groups"
-          placeholder="留空则应用于全部"
-          class="flat-input"
-          :value="calForm.groupId.value"
-          @input="calForm.groupId.value = ($event.target as HTMLInputElement).value"
-        />
-      </div>
-      <datalist id="valence-sheet-lab-groups">
-        <option v-for="g in calForm.availableGroups.value" :key="g" :value="g" />
-      </datalist>
-      <div class="flat-hint">支持按对应物质的分子量自动换算 pmol/L、nmol/L 等摩尔浓度。</div>
+      <label class="flat-label">{{ t.rightPanel.groupLabel }}</label>
+      <VlButton
+        variant="outline"
+        shape="rect"
+        block
+        icon-right="chevron-right"
+        class="group-btn"
+        @click="groupDialogOpen = true"
+      >
+        {{ selectedGroupDisplay }}
+      </VlButton>
     </div>
 
     <div class="form-actions">
-      <button
+      <VlButton
         v-if="calForm.editingId.value"
-        type="button"
-        class="flat-btn danger"
+        variant="danger"
+        icon="trash"
         style="flex: 1"
         @click="handleDelete"
       >
-        <VlIcon name="trash" :size="14" />
-        <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
-      </button>
+        {{ confirmDelete ? t.rightPanel.confirmDeleteBtn : t.rightPanel.deleteBtn }}
+      </VlButton>
 
-      <button
-        type="button"
-        class="flat-btn primary"
+      <VlButton
+        variant="primary"
+        icon="check"
         style="flex: 1.6"
         :disabled="!calForm.canSave.value"
         @click="handleSave"
       >
-        <VlIcon name="check" :size="14" />
-        <span>{{ calForm.editingId.value ? '更新血检值' : '保存血检值' }}</span>
-      </button>
+        {{ calForm.editingId.value ? t.rightPanel.updateLabBtn : t.rightPanel.saveLabBtn }}
+      </VlButton>
     </div>
+
+    <VlDialog
+      :open="groupDialogOpen"
+      :title="isEn ? 'Select Substance Group' : '选择物质分组'"
+      width="min(440px, 94vw)"
+      @update:open="(v) => (groupDialogOpen = v)"
+    >
+      <div class="dlg-body">
+        <VlInput
+          v-model="groupSearch"
+          shape="pill"
+          prefix-icon="search"
+          clearable
+          :placeholder="isEn ? 'Search group...' : '搜索物质分组...'"
+        />
+
+        <VlScrollArea class="dlg-scroll">
+          <div class="dlg-list">
+            <button
+              type="button"
+              class="dlg-row shape-rect"
+              :class="{ active: !calForm.groupId.value }"
+              @click="pickGroup(null)"
+            >
+              <span class="dlg-bar shape-rect" />
+              <span class="dlg-name">{{ t.rightPanel.allGroups }}</span>
+            </button>
+
+            <button
+              v-for="opt in filteredGroupOptions"
+              :key="opt.id"
+              type="button"
+              class="dlg-row shape-rect"
+              :class="{ active: calForm.groupId.value.toLowerCase() === opt.id.toLowerCase() }"
+              @click="pickGroup(opt)"
+            >
+              <span class="dlg-bar shape-rect" />
+              <span class="dlg-name">{{ opt.label }}</span>
+              <span class="dlg-sub">{{ opt.sub }}</span>
+            </button>
+          </div>
+        </VlScrollArea>
+      </div>
+    </VlDialog>
   </div>
 </template>
 
@@ -138,9 +206,69 @@ async function handleDelete() {
   gap: 10px;
 }
 
+.group-btn {
+  justify-content: space-between;
+}
+
 .form-actions {
   display: flex;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 4px;
+}
+
+.dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dlg-scroll {
+  height: min(50dvh, 340px);
+  border: 1px solid var(--divider-hairline);
+  background-color: var(--bg-base);
+}
+
+.dlg-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dlg-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--divider-hairline);
+  text-align: left;
+}
+
+.dlg-row.active {
+  background-color: var(--accent-primary-soft);
+}
+
+.dlg-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background-color: transparent;
+}
+
+.dlg-row.active .dlg-bar {
+  background-color: var(--accent-primary);
+}
+
+.dlg-name {
+  font-size: var(--ui-font-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dlg-sub {
+  font-size: var(--ui-font-xs);
+  color: var(--text-muted);
 }
 </style>

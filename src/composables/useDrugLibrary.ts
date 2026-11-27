@@ -11,6 +11,9 @@ import {
   engineRevision,
 } from '../services/engineStore'
 import type { DrugRecord, DrugSource, RawDrugRecord } from '../engine'
+import { getTvpMessages } from '../i18n'
+import { useLocale } from '@valance-ui/vue'
+import { useAppPreferences } from './useAppPreferences'
 
 export interface DrugCategory {
   source: DrugSource
@@ -52,23 +55,34 @@ export function matchesDrugQuery(drug: DrugRecord, queryLower: string): boolean 
   return getSearchBlob(drug).includes(queryLower)
 }
 
+const { showJournalDrugs } = useAppPreferences()
+
+watch(showJournalDrugs, (enabled) => {
+  if (!enabled && activeSource.value === 'journal') {
+    activeSource.value = 'all'
+  }
+})
+
 const filteredDrugs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
+  const allowJournal = showJournalDrugs.value
   return allDrugs.value.filter(d => {
+    if (!allowJournal && d.source === 'journal') return false
     if (activeSource.value !== 'all' && d.source !== activeSource.value) return false
     return matchesDrugQuery(d, q)
   })
 })
 
 const categories = computed<DrugCategory[]>(() => {
+  const msg = getTvpMessages(useLocale().locale.value)
   const list = filteredDrugs.value
   const hrt = list.filter(d => d.source === 'hrt')
   const custom = list.filter(d => d.source === 'custom')
   const journal = list.filter(d => d.source === 'journal')
   const result: DrugCategory[] = []
-  if (hrt.length) result.push({ source: 'hrt', label: 'HRT', drugs: hrt })
-  if (custom.length) result.push({ source: 'custom', label: '自定义', drugs: custom })
-  if (journal.length) result.push({ source: 'journal', label: 'Journal', drugs: journal })
+  if (hrt.length) result.push({ source: 'hrt', label: msg.drugSources.hrt, drugs: hrt })
+  if (custom.length) result.push({ source: 'custom', label: msg.drugSources.custom, drugs: custom })
+  if (journal.length) result.push({ source: 'journal', label: msg.drugSources.journal, drugs: journal })
   return result
 })
 

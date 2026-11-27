@@ -1,15 +1,16 @@
 import { ref, computed } from 'vue'
 import type { DockSheetDetent } from '@valance-ui/vue'
 import type { DrugRecord, LabResult } from '../engine'
+import { getDrugPrimaryName, getTvpMessages } from '../i18n'
 
-export type ActivitySection = 'history' | 'library' | 'plans' | 'credits' | 'settings'
+export type ActivitySection = 'history' | 'library' | 'plans' | 'colors' | 'credits' | 'settings'
 export type RightPanelTab = 'calibration' | 'inspector'
 export type ViewportTier = 'phone' | 'dual' | 'desktop'
 export type DualActiveSide = 'left' | 'right' | 'none'
 
-export type MobileTab = 'curve' | 'records' | 'calibration'
+export type MobileTab = 'curve' | 'records' | 'calibration' | 'help'
 export type MobileRecordsSubTab = 'history' | 'plans'
-export type MobileDrawerSection = 'library' | 'credits' | 'settings'
+export type MobileDrawerSection = 'library' | 'colors' | 'credits' | 'settings'
 export type MobileDockDetent = DockSheetDetent
 export type MobileSheetKind =
   | 'add-dose'
@@ -26,7 +27,7 @@ export interface MobileSheetState {
   drugId?: string
 }
 
-export type WorkspaceTabKind = 'curve' | 'add-dose' | 'drug-detail' | 'plan-editor' | 'custom-drug' | 'credits'
+export type WorkspaceTabKind = 'curve' | 'add-dose' | 'drug-detail' | 'plan-editor' | 'custom-drug' | 'credits' | 'help'
 
 export interface WorkspaceTab {
   id: string
@@ -70,7 +71,7 @@ interface PersistedLayout {
 const CURVE_TAB: WorkspaceTab = {
   id: 'curve',
   kind: 'curve',
-  title: '浓度曲线',
+  title: getTvpMessages().tabs.curve,
   subtitle: 'PK',
   pinned: true,
 }
@@ -79,6 +80,7 @@ const MOBILE_TAB_ORDER: Record<MobileTab, number> = {
   curve: 0,
   records: 1,
   calibration: 2,
+  help: 3,
 }
 
 function detectTier(width: number): ViewportTier {
@@ -202,6 +204,7 @@ function ensureHydrated() {
       parsed.activitySection === 'history' ||
       parsed.activitySection === 'library' ||
       parsed.activitySection === 'plans' ||
+      parsed.activitySection === 'colors' ||
       parsed.activitySection === 'credits' ||
       parsed.activitySection === 'settings'
     ) {
@@ -323,7 +326,7 @@ export function useWorkbench() {
     openOrFocusTab({
       id: 'add-dose',
       kind: 'add-dose',
-      title: '记录用药',
+      title: getTvpMessages().tabs.addDose,
       subtitle: 'DOSE',
     })
   }
@@ -334,7 +337,7 @@ export function useWorkbench() {
       mobileDrawerOpen.value = false
       mobileSheet.value = {
         kind: 'edit-lab',
-        title: lab ? '编辑血检实测值' : '录入血检实测值',
+        title: lab ? getTvpMessages().tabs.editLab : getTvpMessages().tabs.addLab,
       }
       return
     }
@@ -348,21 +351,22 @@ export function useWorkbench() {
   }
 
   function openDrugDetailTab(drug: DrugRecord) {
+    const localizedName = getDrugPrimaryName(drug)
     if (isMobile.value) {
       mobileDrawerOpen.value = false
-      mobileSheet.value = { kind: 'drug-detail', title: drug.name, drugId: drug.drug_id }
+      mobileSheet.value = { kind: 'drug-detail', title: localizedName, drugId: drug.drug_id }
       return
     }
     openOrFocusTab({
       id: `drug:${drug.drug_id}`,
       kind: 'drug-detail',
-      title: drug.name,
+      title: localizedName,
       subtitle: drug.group_id || drug.source.toUpperCase(),
       drugId: drug.drug_id,
     })
   }
 
-  function openPlanEditorTab(title = '编辑方案') {
+  function openPlanEditorTab(title = getTvpMessages().tabs.planEdit()) {
     if (isMobile.value) {
       mobileDrawerOpen.value = false
       mobileSheet.value = { kind: 'plan-editor', title }
@@ -378,7 +382,8 @@ export function useWorkbench() {
 
   function openCustomDrugTab(drug?: DrugRecord | null) {
     editingCustomDrug.value = drug ?? null
-    const title = drug ? `编辑 · ${drug.name}` : '新增自定义物质'
+    const msg = getTvpMessages().tabs
+    const title = drug ? msg.customDrugEdit(getDrugPrimaryName(drug)) : msg.customDrugNew
     if (isMobile.value) {
       mobileDrawerOpen.value = false
       mobileSheet.value = { kind: 'custom-drug', title }
@@ -395,14 +400,27 @@ export function useWorkbench() {
   function openCreditsTab() {
     if (isMobile.value) {
       mobileDrawerOpen.value = false
-      mobileSheet.value = { kind: 'credits', title: '鸣谢与开源引用' }
+      mobileSheet.value = { kind: 'credits', title: getTvpMessages().tabs.creditsMobileTitle }
       return
     }
     openOrFocusTab({
       id: 'credits',
       kind: 'credits',
-      title: '鸣谢与引用',
+      title: getTvpMessages().tabs.creditsTitle,
       subtitle: 'CREDITS',
+    })
+  }
+
+  function openHelpTab() {
+    if (isMobile.value) {
+      setMobileTab('help')
+      return
+    }
+    openOrFocusTab({
+      id: 'help',
+      kind: 'help',
+      title: '帮助与安全',
+      subtitle: 'DDI',
     })
   }
 
@@ -410,7 +428,7 @@ export function useWorkbench() {
     editingDoseId.value = doseId
     if (isMobile.value) {
       mobileDrawerOpen.value = false
-      mobileSheet.value = { kind: 'edit-dose', title: '编辑用药记录' }
+      mobileSheet.value = { kind: 'edit-dose', title: getTvpMessages().tabs.editDose }
       return
     }
     rightTab.value = 'inspector'
@@ -552,6 +570,7 @@ export function useWorkbench() {
     openPlanEditorTab,
     openCustomDrugTab,
     openCreditsTab,
+    openHelpTab,
     openDoseInspector,
     setActivitySection,
     toggleLeftPanel,

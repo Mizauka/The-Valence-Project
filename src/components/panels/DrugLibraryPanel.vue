@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { VlButton, VlIcon, VlInput, VlScrollArea, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { useAppPreferences } from '../../composables/useAppPreferences'
 import { useWorkbench } from '../../composables/useWorkbench'
 import type { DrugRecord, DrugSource } from '../../engine'
+import { getDrugPrimaryName, getDrugSecondaryName, useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -13,6 +15,8 @@ withDefaults(
     hideHeader: false,
   },
 )
+
+const { t, locale } = useTvpI18n()
 
 const {
   categories,
@@ -25,13 +29,19 @@ const {
 } = useDrugLibrary()
 
 const { openDrugDetailTab, openCustomDrugTab } = useWorkbench()
+const { showJournalDrugs } = useAppPreferences()
 
-const sourceOptions: SegmentOption<'all' | DrugSource>[] = [
-  { value: 'all', label: '全部' },
-  { value: 'hrt', label: 'HRT' },
-  { value: 'custom', label: '自定义' },
-  { value: 'journal', label: 'Journal' },
-]
+const sourceOptions = computed<SegmentOption<'all' | DrugSource>[]>(() => {
+  const opts: SegmentOption<'all' | DrugSource>[] = [
+    { value: 'all', label: t.value.drugSources.all },
+    { value: 'hrt', label: t.value.drugSources.hrt },
+    { value: 'custom', label: t.value.drugSources.custom },
+  ]
+  if (showJournalDrugs.value) {
+    opts.push({ value: 'journal', label: t.value.drugSources.journal })
+  }
+  return opts
+})
 
 const PAGE_SIZE = 80
 const expandedGroups = ref<Set<string>>(new Set(['hrt', 'custom']))
@@ -72,16 +82,16 @@ function handlePickDrug(drug: DrugRecord) {
 <template>
   <div class="sidebar-pane shape-rect">
     <div v-if="!hideHeader" class="panel-header shape-rect">
-      <span class="panel-title">物质参数库</span>
+      <span class="panel-title">{{ t.library.title }}</span>
       <VlButton
         size="xs"
         variant="secondary"
         shape="morph"
         icon="plus"
-        title="创建自定义物质"
+        :title="t.library.customBtnTitle"
         @click="openCustomDrugTab(null)"
       >
-        自定义
+        {{ t.library.customBtn }}
       </VlButton>
     </div>
 
@@ -91,7 +101,7 @@ function handlePickDrug(drug: DrugRecord) {
         shape="pill"
         prefix-icon="search"
         clearable
-        placeholder="搜索中英文名称、别名、ID、分类…"
+        :placeholder="t.library.searchPlaceholder"
         style="flex: 1"
         @update:model-value="setSearch"
       />
@@ -104,7 +114,7 @@ function handlePickDrug(drug: DrugRecord) {
         size="md"
         surface="surface"
         full-width
-        aria-label="筛选物质来源"
+        :aria-label="t.library.filterAria"
         @update:model-value="setSource"
       />
     </div>
@@ -112,7 +122,7 @@ function handlePickDrug(drug: DrugRecord) {
     <VlScrollArea class="pane-scroll">
       <div class="pane-list-inner">
         <div v-if="!categories.length" class="pane-empty">
-          <div class="empty-title">未找到匹配的物质</div>
+          <div class="empty-title">{{ t.library.emptyTitle }}</div>
         </div>
 
         <div v-else class="tree-list">
@@ -147,15 +157,15 @@ function handlePickDrug(drug: DrugRecord) {
                     <span class="active-bar shape-rect" />
                     <VlIcon name="pill" :size="13" class="drug-icon" />
                     <span class="row-label">
-                      {{ drug.zh_name || drug.name }}
-                      <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="zh-sub"> · {{ drug.name }}</span>
+                      {{ getDrugPrimaryName(drug, locale) }}
+                      <span v-if="getDrugSecondaryName(drug, locale)" class="zh-sub"> · {{ getDrugSecondaryName(drug, locale) }}</span>
                     </span>
                     <span
-                      v-for="t in (drug.tags ?? []).slice(0, 1)"
-                      :key="t"
+                      v-for="tagItem in (drug.tags ?? []).slice(0, 1)"
+                      :key="tagItem"
                       class="group-tag journal-tag shape-pill"
                     >
-                      {{ t }}
+                      {{ tagItem }}
                     </span>
                     <span v-if="drug.group_id || drug.category" class="group-tag shape-pill">{{ drug.group_id || drug.category }}</span>
                     <span class="unit-meta">{{ drug.dose_unit }}</span>
@@ -167,7 +177,7 @@ function handlePickDrug(drug: DrugRecord) {
                     class="load-more-row shape-rect"
                     @click="showMoreGroup(cat.source)"
                   >
-                    加载更多（剩余 {{ cat.drugs.length - (groupLimits[cat.source] ?? PAGE_SIZE) }} 项）
+                    {{ t.library.loadMore(cat.drugs.length - (groupLimits[cat.source] ?? PAGE_SIZE)) }}
                   </button>
                 </div>
               </div>
