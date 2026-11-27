@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
     <div
       ref="chartHostRef"
       class="vchart-stage shape-rect"
-      :class="{ panning: isPanning, mobile: isMobile }"
+      :class="{ panning: isPanning, mobile: isMobile, empty: coloredSeries.length === 0 }"
       @pointermove="onPlotPointerMove"
       @pointerleave="onPlotPointerLeave"
       @pointerdown="onPlotPointerDown"
@@ -793,6 +793,7 @@ onBeforeUnmount(() => {
 
       <VlEmptyState
         v-else
+        compact
         shape="flower"
         :morph-shapes="['flower', 'clover-4', 'cookie-7']"
         icon="sparkles"
@@ -1099,6 +1100,11 @@ onBeforeUnmount(() => {
 .vchart-stage.mobile {
   height: 168px;
   touch-action: pan-y;
+}
+
+.vchart-stage.empty {
+  height: auto;
+  min-height: 168px;
 }
 
 .vchart-stage.panning {

@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
 
       <div class="toolbar-right">
         <button
-          v-if="isZoomed"
+          v-if="isZoomed && preparedData.series.length > 0"
           type="button"
           class="toolbar-pill shape-pill"
           :title="t.valenceChart.resetViewTitle"
@@ -972,7 +972,7 @@ onBeforeUnmount(() => {
     <div
       ref="chartHostRef"
       class="vchart-stage shape-rect"
-      :class="{ panning: isPanning, mobile: isMobile }"
+      :class="{ panning: isPanning, mobile: isMobile, empty: preparedData.series.length === 0 }"
       @pointermove="onPlotPointerMove"
       @pointerleave="onPlotPointerLeave"
       @pointerdown="onPlotPointerDown"
@@ -1223,6 +1223,7 @@ onBeforeUnmount(() => {
       <!-- Empty State -->
       <VlEmptyState
         v-else-if="!sim.loading.value"
+        compact
         shape="clover-4"
         :morph-shapes="['clover-4', 'cookie-7', 'flower', 'puffy']"
         icon="curve"
@@ -1537,6 +1538,11 @@ onBeforeUnmount(() => {
 .vchart-stage.mobile {
   height: 184px;
   touch-action: pan-y;
+}
+
+.vchart-stage.empty {
+  height: auto;
+  min-height: 184px;
 }
 
 .vchart-stage.panning {
