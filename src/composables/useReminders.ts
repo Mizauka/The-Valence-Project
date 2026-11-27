@@ -7,6 +7,7 @@ import { usePlan } from './usePlan'
 import { useWorkbench } from './useWorkbench'
 import { useToast } from './useToast'
 import { formatRouteLabel, type Plan } from '../engine'
+import { getTvpMessages } from '../i18n'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -73,12 +74,13 @@ function isPlanDueToday(plan: Plan, now: Date): boolean {
 }
 
 function buildPlanBody(plan: Plan): string {
-  if (!plan.doses.length) return `计划「${plan.name}」已到提醒时间`
+  const tr = getTvpMessages().settings.toasts
+  if (!plan.doses.length) return tr.planDue(plan.name)
   const summary = plan.doses
     .slice(0, 3)
     .map(d => `${d.drugName} ${d.dose_amount}${d.dose_unit} (${formatRouteLabel(d.route)})`)
     .join(' · ')
-  return plan.doses.length > 3 ? `${summary} 等 ${plan.doses.length} 项` : summary
+  return plan.doses.length > 3 ? tr.planSummaryMore(summary, plan.doses.length) : summary
 }
 
 async function dispatchNotification(title: string, body: string, tag: string, planId = ''): Promise<boolean> {
@@ -150,28 +152,30 @@ export function useReminders() {
       if (notified[slotKey]) continue
 
       saveNotifiedSlot(slotKey)
-      const title = `用药提醒 · ${plan.name || '周期方案'}`
+      const tr = getTvpMessages().settings.toasts
+      const title = tr.reminderNotifTitle(plan.name || tr.defaultPlanName)
       const body = buildPlanBody(plan)
 
       const sent = await dispatchNotification(title, body, `valence-plan-${plan.id}`, plan.id)
       if (!sent) {
-        toast.info(`${title}：${body}`)
+        toast.info(`${title}: ${body}`)
       }
     }
   }
 
   async function requestNotificationPermission(): Promise<NotificationPermission> {
+    const tr = getTvpMessages().settings.toasts
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      toast.error('当前浏览器暂不支持系统通知（iOS 请先添加到主屏幕后开启）')
+      toast.error(tr.notifUnsupported)
       return 'denied'
     }
     try {
       const result = await Notification.requestPermission()
       notificationPermission.value = result
       if (result === 'granted') {
-        toast.success('已开启 PWA 用药提醒通知')
+        toast.success(tr.notifGranted)
       } else if (result === 'denied') {
-        toast.error('通知权限已被拒绝，请在系统/浏览器设置中允许')
+        toast.error(tr.notifDenied)
       }
       return result
     } catch {
@@ -180,29 +184,31 @@ export function useReminders() {
   }
 
   async function sendTestNotification(): Promise<void> {
+    const tr = getTvpMessages().settings.toasts
     if (notificationPermission.value !== 'granted') {
       const perm = await requestNotificationPermission()
       if (perm !== 'granted') return
     }
     const ok = await dispatchNotification(
-      'Valence 用药提醒测试',
-      '通知推送运行正常，将在周期方案设定时间提醒您按时记录用药。',
+      tr.notifTestTitle,
+      tr.notifTestBody,
       'valence-test-notification',
     )
     if (ok) {
-      toast.success('已发送测试通知')
+      toast.success(tr.notifTestSent)
     } else {
-      toast.error('无法触发系统通知，请确认已在 HTTPS / 主屏幕 PWA 环境中运行')
+      toast.error(tr.notifTestFailed)
     }
   }
 
   async function promptInstallPWA(): Promise<void> {
+    const tr = getTvpMessages().settings.toasts
     const evt = deferredInstallPrompt.value
     if (!evt) return
     await evt.prompt()
     const choice = await evt.userChoice
     if (choice.outcome === 'accepted') {
-      toast.success('已发起 Valence PWA 安装')
+      toast.success(tr.installAccepted)
     }
     deferredInstallPrompt.value = null
   }

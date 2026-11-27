@@ -2,6 +2,8 @@
 // OPFS (Origin Private File System) + IndexedDB for directory handles.
 // Automatically falls back to localStorage when OPFS is unavailable.
 
+import { getTvpMessages } from '../i18n'
+
 const IDB_NAME = 'valence_handles'
 const IDB_STORE = 'handles'
 const IDB_KEY = 'externalDir'
@@ -190,7 +192,7 @@ export async function requestExternalDirPermission(): Promise<boolean> {
 export async function pickDataDirectory(): Promise<string> {
   const win = window as WindowWithFS
   if (!win.showDirectoryPicker) {
-    throw new Error('当前浏览器不支持本地文件夹同步（File System Access API）')
+    throw new Error(getTvpMessages().errors.fsUnsupported)
   }
   const handle = await win.showDirectoryPicker({ mode: 'readwrite' })
   _externalDirHandle = handle

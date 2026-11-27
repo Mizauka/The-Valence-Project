@@ -15,6 +15,7 @@ import {
   type CalibrationBand,
   type SimulationOutput,
 } from '../engine'
+import { getTvpMessages } from '../i18n'
 
 export interface SubstanceSummary {
   name: string
@@ -101,7 +102,7 @@ function syncFromEngine(): void {
     summaries.value = buildSummaries(raw, bandMap)
     _lastRevision = rev
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '模拟计算失败'
+    error.value = e instanceof Error ? e.message : getTvpMessages().errors.simulationFailed
   }
 }
 
@@ -135,7 +136,7 @@ async function simulate(force = false): Promise<void> {
     _lastRevision = engineRevision.value
   } catch (e: unknown) {
     if (token === _runToken) {
-      error.value = e instanceof Error ? e.message : '模拟计算失败'
+      error.value = e instanceof Error ? e.message : getTvpMessages().errors.simulationFailed
     }
   } finally {
     if (token === _runToken) {

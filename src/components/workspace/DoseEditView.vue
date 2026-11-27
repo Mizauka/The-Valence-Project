@@ -9,8 +9,9 @@ import {
   fromLocalDateTimeInputToHours,
   toLocalDateTimeInput,
 } from '../../composables/useDateTime'
-import { doseToMg, formatRouteLabel, type DoseExtras } from '../../engine'
+import { doseToMg, type DoseExtras } from '../../engine'
 import { getWeightSync } from '../../services/engineStore'
+import { getLocalizedRouteLabel, resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 import DoseRouteExtrasFields from './DoseRouteExtrasFields.vue'
 
 withDefaults(
@@ -26,6 +27,7 @@ const { doses, editDose, deleteDose } = useDoseHistory()
 const { allDrugs } = useDrugLibrary()
 const { editingDoseId, closeMobileSubView } = useWorkbench()
 const toast = useToast()
+const { t, locale } = useTvpI18n()
 
 const activeDose = computed(() =>
   editingDoseId.value ? doses.value.find(d => d.dose_id === editingDoseId.value) ?? null : null,
@@ -94,7 +96,7 @@ async function handleSave() {
     input_unit: activeUnit.value,
     ...(hasExtras ? { extras: { ...editExtras.value } } : {}),
   })
-  toast.success('已更新用药记录')
+  toast.success(t.value.doseEdit.updatedToast)
   closeMobileSubView()
 }
 
@@ -106,7 +108,7 @@ async function handleDelete() {
   }
   await deleteDose(activeDose.value.dose_id)
   editingDoseId.value = null
-  toast.success('已删除用药记录')
+  toast.success(t.value.doseEdit.deletedToast)
   closeMobileSubView()
 }
 </script>
@@ -117,7 +119,7 @@ async function handleDelete() {
       <div class="edit-head shape-rect">
         <span class="edit-bar shape-rect" />
         <div class="edit-titles">
-          <strong class="edit-name">{{ activeDose.drugName }}</strong>
+          <strong class="edit-name">{{ resolveDisplayDrugName(activeDose.drug_id, activeDose.drugName, allDrugs, locale) }}</strong>
           <small class="edit-id">{{ activeDose.drug_id }}</small>
         </div>
       </div>
@@ -125,7 +127,7 @@ async function handleDelete() {
       <div class="edit-body">
         <div class="grid-2">
           <div v-if="!isPatchRemoveRoute" class="flat-field">
-            <label class="flat-label">剂量 ({{ activeUnit }})</label>
+            <label class="flat-label">{{ t.doseEdit.amountLabel(activeUnit) }}</label>
             <div class="flat-input-box">
               <input
                 type="number"
@@ -139,10 +141,10 @@ async function handleDelete() {
           </div>
 
           <div class="flat-field" :style="isPatchRemoveRoute ? 'grid-column: span 2' : ''">
-            <label class="flat-label">给药途径</label>
+            <label class="flat-label">{{ t.doseEdit.routeLabel }}</label>
             <VlSelect
               v-model="editRoute"
-              :options="availableRoutes.map((r) => ({ value: r.route, label: formatRouteLabel(r.route) }))"
+              :options="availableRoutes.map((r) => ({ value: r.route, label: getLocalizedRouteLabel(r.route, locale) }))"
             />
           </div>
         </div>
@@ -155,14 +157,14 @@ async function handleDelete() {
         />
 
         <div class="flat-field">
-          <label class="flat-label">用药时间（本地）</label>
+          <label class="flat-label">{{ t.doseEdit.timeLabel }}</label>
           <VlDateTimePicker v-model="editDateTime" />
         </div>
 
         <div class="edit-actions">
           <button type="button" class="flat-btn danger" style="flex: 1" @click="handleDelete">
             <VlIcon name="trash" :size="14" />
-            <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
+            <span>{{ confirmDelete ? t.doseEdit.confirmDelete : t.doseEdit.deleteBtn }}</span>
           </button>
           <button
             type="button"
@@ -172,7 +174,7 @@ async function handleDelete() {
             @click="handleSave"
           >
             <VlIcon name="check" :size="14" />
-            <span>保存修改</span>
+            <span>{{ t.doseEdit.saveBtn }}</span>
           </button>
         </div>
       </div>

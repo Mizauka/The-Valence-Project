@@ -2,6 +2,8 @@
  * Shared pure geometry & formatting helpers for Valence SVG charts
  * (ValenceChart PK curves and EffectChart perceived-effect curves).
  */
+import { getActiveLocale, type ValanceLocale } from '@valance-ui/vue'
+import { getTvpMessages } from '../../i18n'
 
 export interface TimeTick {
   timeH: number
@@ -16,6 +18,7 @@ export function buildTimeAxisTicks(
   padLeft: number,
   plotW: number,
   isMobile: boolean,
+  monthTickFormatter: (month: number) => string = getTvpMessages().valenceChart.monthTick,
 ): TimeTick[] {
   const spanH = Math.max(0.5, maxH - minH)
   const targetCount = isMobile ? 4 : Math.max(5, Math.floor(plotW / 115))
@@ -46,7 +49,7 @@ export function buildTimeAxisTicks(
       const mm = String(dt.getMinutes()).padStart(2, '0')
       label = isNewDay ? `${dt.getMonth() + 1}/${dt.getDate()} ${hh}:${mm}` : `${hh}:${mm}`
     } else if (dt.getDate() === 1) {
-      label = `${dt.getMonth() + 1}月`
+      label = monthTickFormatter(dt.getMonth() + 1)
     } else {
       label = `${dt.getMonth() + 1}/${dt.getDate()}`
     }
@@ -109,16 +112,17 @@ export function decimateVisibleIndices(
   return out
 }
 
-export function formatDurationCompact(hours: number): string {
+export function formatDurationCompact(hours: number, locale: ValanceLocale = getActiveLocale()): string {
   if (!Number.isFinite(hours) || hours <= 0) return ''
+  const dFmt = getTvpMessages(locale).effectChart.duration
   const mins = Math.round(hours * 60)
-  if (mins < 60) return `${mins} 分钟`
+  if (mins < 60) return dFmt.min(mins)
   const h = Math.floor(mins / 60)
   const m = mins % 60
   if (h >= 24) {
     const d = Math.floor(h / 24)
     const remH = h % 24
-    return remH > 0 ? `${d} 天 ${remH} 小时` : `${d} 天`
+    return remH > 0 ? dFmt.dayHour(d, remH) : dFmt.day(d)
   }
-  return m > 0 ? `${h}h ${m}m` : `${h} 小时`
+  return m > 0 ? dFmt.hourMin(h, m) : dFmt.hour(h)
 }

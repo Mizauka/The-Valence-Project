@@ -7,7 +7,9 @@ import { useCalibration } from '../../composables/useCalibration'
 import { useSimulation } from '../../composables/useSimulation'
 import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useSettingsData } from '../../composables/useSettingsData'
+import { useTvpI18n } from '../../i18n'
 
+const { t } = useTvpI18n()
 const { themePreference, resolvedTheme, activeLightBgHex, activeDarkBgHex } = useThemeMode()
 const { doses } = useDoseHistory()
 const { model, labCount } = useCalibration()
@@ -16,8 +18,11 @@ const eff = useEffectSimulation()
 const { weight } = useSettingsData()
 
 const themeStatusLabel = computed(() => {
-  const hex = resolvedTheme.value === 'light' ? `亮色 ${activeLightBgHex.value}` : `暗色 ${activeDarkBgHex.value}`
-  return themePreference.value === 'system' ? `跟随系统 · ${hex}` : hex
+  const hex =
+    resolvedTheme.value === 'light'
+      ? t.value.statusBar.lightHex(activeLightBgHex.value)
+      : t.value.statusBar.darkHex(activeDarkBgHex.value)
+  return themePreference.value === 'system' ? `${t.value.statusBar.followSystem} · ${hex}` : hex
 })
 </script>
 
@@ -25,29 +30,29 @@ const themeStatusLabel = computed(() => {
   <VlStatusBar brand="VALENCE">
     <template #left>
       <span class="status-item version-pill shape-pill">
-        {{ model === 'ou-kalman' ? 'OU-Kalman' : '比率插值' }}
+        {{ model === 'ou-kalman' ? t.statusBar.ouKalman : t.statusBar.ratio }}
       </span>
 
       <span class="status-item">
         <template v-if="eff.hasEffectDoses.value && sim.rawResults.value.length > 0">
-          {{ sim.rawResults.value.length }} PK · {{ eff.effectSeries.value.length }} 药效
+          {{ t.statusBar.pkAndEff(sim.rawResults.value.length, eff.effectSeries.value.length) }}
         </template>
         <template v-else-if="eff.hasEffectDoses.value">
-          {{ eff.effectSeries.value.length }} 条药效曲线
+          {{ t.statusBar.effOnly(eff.effectSeries.value.length) }}
         </template>
         <template v-else>
-          {{ sim.rawResults.value.length }} 条曲线
+          {{ t.statusBar.pkOnly(sim.rawResults.value.length) }}
         </template>
       </span>
 
       <span class="status-item muted">
-        {{ doses.length }} 次给药 · {{ labCount }} 次血检
+        {{ t.statusBar.dosesAndLabs(doses.length, labCount) }}
       </span>
     </template>
 
     <template #right>
       <span class="status-item progress-pill shape-pill">
-        体重 {{ weight }} kg
+        {{ t.statusBar.weightChip(weight) }}
       </span>
 
       <span class="status-item mode-item">

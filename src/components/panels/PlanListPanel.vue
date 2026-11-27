@@ -3,6 +3,7 @@ import { VlIcon, VlScrollArea } from '@valance-ui/vue'
 import { usePlan, type Plan } from '../../composables/usePlan'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
+import { useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -12,6 +13,8 @@ withDefaults(
     hideHeader: false,
   },
 )
+
+const { t } = useTvpI18n()
 
 const {
   groupedPlans,
@@ -29,37 +32,37 @@ const toast = useToast()
 
 function handleCreateNew() {
   startNew()
-  openPlanEditorTab('新建方案')
+  openPlanEditorTab(t.value.tabs.planNew)
 }
 
 function handleEdit(plan: Plan) {
   startEdit(plan)
-  openPlanEditorTab(`编辑 · ${plan.name || '未命名'}`)
+  openPlanEditorTab(t.value.tabs.planEdit(plan.name))
 }
 
 async function handleApply(plan: Plan) {
   const count = await applyPlan(plan.id)
   if (count > 0) {
-    toast.success(`已应用「${plan.name}」，写入 ${count} 条用药记录`)
+    toast.success(t.value.plans.appliedToast(plan.name || t.value.plans.unnamed, count))
     openCurveTab()
   } else {
-    toast.error('该方案暂无药物条目')
+    toast.error(t.value.plans.emptyPlanToast)
   }
 }
 
 async function handleDelete(plan: Plan) {
   await deletePlan(plan.id)
-  toast.success(`已删除方案「${plan.name}」`)
+  toast.success(t.value.plans.deletedToast(plan.name || t.value.plans.unnamed))
 }
 </script>
 
 <template>
   <div class="sidebar-pane shape-rect">
     <div v-if="!hideHeader" class="panel-header shape-rect">
-      <span class="panel-title">周期用药方案</span>
+      <span class="panel-title">{{ t.plans.title }}</span>
       <button type="button" class="head-pill shape-pill" @click="handleCreateNew">
         <VlIcon name="plus" :size="11" />
-        <span>新建</span>
+        <span>{{ t.plans.newBtn }}</span>
       </button>
     </div>
 
@@ -69,7 +72,7 @@ async function handleDelete(plan: Plan) {
         <input
           type="text"
           class="flat-input"
-          placeholder="搜索方案名称或药物…"
+          :placeholder="t.plans.searchPlaceholder"
           :value="searchQuery"
           @input="setSearch(($event.target as HTMLInputElement).value)"
         />
@@ -77,7 +80,7 @@ async function handleDelete(plan: Plan) {
           v-if="searchQuery"
           type="button"
           class="clear-dot shape-circle"
-          title="清空搜索"
+          :title="t.plans.clearSearchTitle"
           @click="setSearch('')"
         >
           <VlIcon name="close" :size="9" />
@@ -86,16 +89,16 @@ async function handleDelete(plan: Plan) {
     </div>
 
     <div class="context-bar shape-rect">
-      <span class="context-label">已保存方案</span>
-      <span class="context-meta">{{ plans.length }} 个</span>
+      <span class="context-label">{{ t.plans.savedLabel }}</span>
+      <span class="context-meta">{{ t.plans.countText(plans.length) }}</span>
     </div>
 
     <VlScrollArea class="pane-scroll">
       <div class="pane-list-inner">
         <div v-if="!groupedPlans.length" class="pane-empty">
           <div class="empty-dot shape-circle" />
-          <div class="empty-title">暂无周期方案</div>
-          <div class="empty-desc">创建固定周期给药模板后，可一键生成整周或整月记录。</div>
+          <div class="empty-title">{{ t.plans.emptyTitle }}</div>
+          <div class="empty-desc">{{ t.plans.emptyDesc }}</div>
         </div>
 
         <div v-else class="plan-groups">
@@ -114,19 +117,19 @@ async function handleDelete(plan: Plan) {
             >
               <div class="plan-info">
                 <div class="plan-title-row">
-                  <strong class="plan-name">{{ p.name || '未命名方案' }}</strong>
+                  <strong class="plan-name">{{ p.name || t.plans.unnamed }}</strong>
                   <span v-if="p.reminder?.enabled" class="plan-rem-badge shape-pill">
                     <VlIcon name="bell" :size="10" />
                     <span>{{ p.reminder.time }}</span>
                   </span>
                 </div>
-                <small class="plan-sub">{{ p.description || `${p.doses.length} 种药物配置` }}</small>
+                <small class="plan-sub">{{ p.description || t.plans.dosesCountDesc(p.doses.length) }}</small>
               </div>
               <div class="plan-actions" @click.stop>
                 <button
                   type="button"
                   class="mini-action apply"
-                  title="应用该方案到记录"
+                  :title="t.plans.applyTitle"
                   @click="handleApply(p)"
                 >
                   <VlIcon name="play" :size="12" />
@@ -134,7 +137,7 @@ async function handleDelete(plan: Plan) {
                 <button
                   type="button"
                   class="mini-action del"
-                  title="删除方案"
+                  :title="t.plans.deleteTitle"
                   @click="handleDelete(p)"
                 >
                   <VlIcon name="trash" :size="12" />

@@ -15,6 +15,7 @@ import {
   engineRevision,
 } from '../services/engineStore'
 import type { CalibrationModelType, LabResult } from '../engine'
+import { useTvpI18n } from '../i18n'
 
 export type { CalibrationModelType }
 
@@ -27,8 +28,9 @@ let _watcherInstalled = false
 const filteredLabs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return labResults.value
+  const allLabel = useTvpI18n().t.value.rightPanel.allGroups.toLowerCase()
   return labResults.value.filter(lab =>
-    (lab.group_id || '全部').toLowerCase().includes(q) ||
+    (lab.group_id || allLabel).toLowerCase().includes(q) ||
     String(lab.conc_value).includes(q) ||
     lab.unit.toLowerCase().includes(q),
   )

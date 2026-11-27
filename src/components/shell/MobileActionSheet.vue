@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { VlSheet } from '@valance-ui/vue'
 import DoseFormView from '../workspace/DoseFormView.vue'
 import DoseEditView from '../workspace/DoseEditView.vue'
@@ -9,10 +9,32 @@ import PlanEditorView from '../workspace/PlanEditorView.vue'
 import CustomDrugView from '../workspace/CustomDrugView.vue'
 import CreditsView from '../workspace/CreditsView.vue'
 import { useWorkbench, type MobileSheetState } from '../../composables/useWorkbench'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
+import { resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 
-const { mobileSheet, closeMobileSheet } = useWorkbench()
+const { t, locale } = useTvpI18n()
+const { allDrugs } = useDrugLibrary()
+const { mobileSheet, editingLab, editingCustomDrug, closeMobileSheet } = useWorkbench()
 const renderedSheet = ref<MobileSheetState | null>(mobileSheet.value)
 const sheetDetent = ref<'half' | 'full'>('half')
+
+const resolvedSheetTitle = computed(() => {
+  const sheet = renderedSheet.value
+  if (!sheet) return ''
+  switch (sheet.kind) {
+    case 'add-dose': return t.value.tabs.addDose
+    case 'edit-dose': return t.value.tabs.editDose
+    case 'edit-lab': return editingLab.value ? t.value.tabs.editLab : t.value.tabs.addLab
+    case 'drug-detail':
+      return resolveDisplayDrugName(sheet.drugId || '', sheet.title, allDrugs.value, locale.value)
+    case 'credits': return t.value.tabs.creditsMobileTitle
+    case 'custom-drug':
+      return editingCustomDrug.value
+        ? t.value.tabs.customDrugEdit(editingCustomDrug.value.name)
+        : t.value.tabs.customDrugNew
+    case 'plan-editor': return sheet.title
+  }
+})
 
 watch(
   mobileSheet,
@@ -39,7 +61,7 @@ function onSheetClosed() {
   <VlSheet
     v-model:detent="sheetDetent"
     :open="mobileSheet !== null"
-    :title="renderedSheet?.title ?? ''"
+    :title="resolvedSheetTitle"
     placement="bottom"
     expandable
     :half-ratio="0.56"

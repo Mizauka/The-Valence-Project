@@ -1,5 +1,5 @@
 // Valence PWA Service Worker — Offline App-Shell Cache + Medication Reminder Notifications
-const CACHE_NAME = 'valence-pwa-v1'
+const CACHE_NAME = 'valence-pwa-v2'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -22,6 +22,15 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
+
+  // Never intercept Vite dev modules or unhashed source/dependency paths
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return
+  }
 
   // Network-first for HTML navigation so deployments update immediately
   if (req.mode === 'navigate') {

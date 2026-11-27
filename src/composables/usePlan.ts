@@ -11,6 +11,8 @@ import {
   savePlansStorage,
 } from '../services/engineStore'
 import { doseToMg, generateUUID, type DoseInput, type Plan, type PlanDose } from '../engine'
+import { useLocale } from '@valance-ui/vue'
+import { getTvpMessages } from '../i18n'
 
 export type { Plan, PlanDose }
 
@@ -37,9 +39,10 @@ const filteredPlans = computed(() => {
 })
 
 const groupedPlans = computed(() => {
+  const uncategorized = getTvpMessages(useLocale().locale.value).history.uncategorized
   const map = new Map<string, Plan[]>()
   for (const plan of filteredPlans.value) {
-    const date = (plan.updatedAt || plan.createdAt || '').slice(0, 10).replace(/-/g, '/') || '未分类'
+    const date = (plan.updatedAt || plan.createdAt || '').slice(0, 10).replace(/-/g, '/') || uncategorized
     let bucket = map.get(date)
     if (!bucket) {
       bucket = []
@@ -131,7 +134,7 @@ export function usePlan() {
     const now = new Date().toISOString()
     const plan: Plan = {
       ...editingPlan.value,
-      name: editingPlan.value.name.trim() || '未命名方案',
+      name: editingPlan.value.name.trim() || getTvpMessages().plans.unnamed,
       updatedAt: now,
       doses: editingPlan.value.doses.map(d => ({ ...d })),
       reminder: editingPlan.value.reminder

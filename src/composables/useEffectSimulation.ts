@@ -9,13 +9,14 @@ import {
   runEffectSimulation,
   runEffectSimulationSync,
 } from '../services/engineStore'
+import { useLocale, type ValanceLocale } from '@valance-ui/vue'
 import {
-  EFFECT_PHASE_LABELS,
   evalEffectCourseAt,
   getEffectPhase,
   type EffectPhase,
   type EffectSeries,
 } from '../engine'
+import { getLocalizedEffectPhaseLabel } from '../i18n'
 
 export interface EffectSummary {
   drugId: string
@@ -37,7 +38,7 @@ let _lastRevision = -1
 let _runToken = 0
 let _watcherInstalled = false
 
-function buildEffectSummaries(list: readonly EffectSeries[]): EffectSummary[] {
+function buildEffectSummaries(list: readonly EffectSeries[], locale: ValanceLocale): EffectSummary[] {
   const nowH = Date.now() / 3_600_000
   return list.map((s) => {
     const latest = s.doses[s.doses.length - 1]
@@ -89,7 +90,7 @@ function buildEffectSummaries(list: readonly EffectSeries[]): EffectSummary[] {
       peakTimeH,
       overTimeH,
       phase,
-      phaseLabel: EFFECT_PHASE_LABELS[phase],
+      phaseLabel: getLocalizedEffectPhaseLabel(phase, locale),
       latestRoute: activeDose?.route || latest?.route || 'oral',
     }
   })
@@ -135,8 +136,9 @@ export function useEffectSimulation() {
     )
   }
 
+  const { locale } = useLocale()
   const hasEffectDoses = computed(() => effectSeries.value.length > 0)
-  const effectSummaries = computed(() => buildEffectSummaries(effectSeries.value))
+  const effectSummaries = computed(() => buildEffectSummaries(effectSeries.value, locale.value))
 
   return {
     effectSeries: readonly(effectSeries),

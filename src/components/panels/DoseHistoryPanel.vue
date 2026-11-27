@@ -2,9 +2,11 @@
 import { ref, computed, watch } from 'vue'
 import { VlIcon, VlScrollArea } from '@valance-ui/vue'
 import { useDoseHistory, type DoseGroup } from '../../composables/useDoseHistory'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
-import { formatDoseAmount, formatRouteLabel } from '../../engine'
+import { formatDoseAmount } from '../../engine'
 import { formatTimeHM } from '../../composables/useDateTime'
+import { getLocalizedRouteLabel, resolveDisplayDrugName, useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -15,6 +17,8 @@ withDefaults(
   },
 )
 
+const { t, locale } = useTvpI18n()
+const { allDrugs } = useDrugLibrary()
 const { groups, filteredDoses, doses, searchQuery, setSearch } = useDoseHistory()
 const { editingDoseId, openAddDoseTab, openDoseInspector } = useWorkbench()
 
@@ -65,15 +69,15 @@ function handleListScroll(el: HTMLElement) {
 <template>
   <div class="sidebar-pane shape-rect">
     <div v-if="!hideHeader" class="panel-header shape-rect">
-      <span class="panel-title">用药记录</span>
+      <span class="panel-title">{{ t.history.title }}</span>
       <button
         type="button"
         class="head-pill shape-pill"
-        title="记录新用药"
+        :title="t.history.recordBtnTitle"
         @click="openAddDoseTab()"
       >
         <VlIcon name="plus" :size="11" />
-        <span>记录</span>
+        <span>{{ t.history.recordBtn }}</span>
       </button>
     </div>
 
@@ -83,7 +87,7 @@ function handleListScroll(el: HTMLElement) {
         <input
           type="text"
           class="flat-input"
-          placeholder="筛选药物、途径…"
+          :placeholder="t.history.searchPlaceholder"
           :value="searchQuery"
           @input="setSearch(($event.target as HTMLInputElement).value)"
         />
@@ -99,16 +103,16 @@ function handleListScroll(el: HTMLElement) {
     </div>
 
     <div class="context-bar shape-rect">
-      <span class="context-label">历史时间线</span>
-      <span class="context-meta">{{ doses.length }} 条</span>
+      <span class="context-label">{{ t.history.timelineLabel }}</span>
+      <span class="context-meta">{{ t.history.countText(doses.length) }}</span>
     </div>
 
     <VlScrollArea class="pane-scroll" @scroll="handleListScroll">
       <div class="pane-list-inner">
         <div v-if="!visibleGroups.length" class="pane-empty">
           <div class="empty-dot shape-circle" />
-          <div class="empty-title">{{ searchQuery ? '无匹配记录' : '暂无用药记录' }}</div>
-          <div class="empty-desc">点击上方「记录」添加第一条用药数据，曲线将实时生成。</div>
+          <div class="empty-title">{{ searchQuery ? t.history.emptyFiltered : t.history.emptyDefault }}</div>
+          <div class="empty-desc">{{ t.history.emptyDesc }}</div>
         </div>
 
         <div v-else class="date-groups">
@@ -131,9 +135,9 @@ function handleListScroll(el: HTMLElement) {
                 <span class="row-bar shape-rect" />
                 <span class="row-time">{{ formatTimeHM(d.timestamp) }}</span>
                 <span class="row-main">
-                  <strong class="row-name">{{ d.drugName }}</strong>
+                  <strong class="row-name">{{ resolveDisplayDrugName(d.drug_id, d.drugName, allDrugs, locale) }}</strong>
                   <small class="row-sub">
-                    {{ formatDoseAmount(d.display_amount) }} {{ d.display_unit }} · {{ formatRouteLabel(d.route_of_administration) }}
+                    {{ formatDoseAmount(d.display_amount) }} {{ d.display_unit }} · {{ getLocalizedRouteLabel(d.route_of_administration, locale) }}
                   </small>
                 </span>
                 <VlIcon name="chevron-right" :size="12" class="row-arrow" />
@@ -147,7 +151,7 @@ function handleListScroll(el: HTMLElement) {
             class="flat-btn secondary load-more-doses"
             @click="loadMore"
           >
-            加载更多历史记录（剩余 {{ remainingCount }} 条）
+            {{ t.history.loadMore(remainingCount) }}
           </button>
         </div>
       </div>

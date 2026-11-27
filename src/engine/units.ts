@@ -1,3 +1,5 @@
+import { getActiveLocale, type ValanceLocale } from '@valance-ui/vue'
+import { getLocalizedRouteLabel } from '../i18n'
 import type { MassConcentrationUnit } from './types'
 
 // ─── Route Display Labels ─────────────────────────────────────────
@@ -32,8 +34,8 @@ export const ROUTE_LABELS: Record<string, string> = {
   oral_benzedrex_: '棉芯提取口服',
 }
 
-export function formatRouteLabel(route: string): string {
-  return ROUTE_LABELS[route.toLowerCase()] ?? route
+export function formatRouteLabel(route: string, locale: ValanceLocale = getActiveLocale()): string {
+  return getLocalizedRouteLabel(route, locale)
 }
 
 // ─── Dose Unit Conversion (Input Unit ↔ mg) ───────────────────────

@@ -12,6 +12,7 @@ import {
   type ModelType,
 } from '../../engine'
 import { getWeightSync } from '../../services/engineStore'
+import { getLocalizedRouteLabel, useTvpI18n } from '../../i18n'
 
 withDefaults(
   defineProps<{
@@ -25,6 +26,7 @@ withDefaults(
 const { createDrug } = useDrugLibrary()
 const { editingCustomDrug, openDrugDetailTab, closeTab } = useWorkbench()
 const toast = useToast()
+const { t, locale } = useTvpI18n()
 
 const name = ref('')
 const modelType = ref<ModelType>('one_compartment')
@@ -169,7 +171,7 @@ async function handleSave() {
     ...(hasManualPhase ? { duration_phases: { [route.value]: phase } } : {}),
   })
 
-  toast.success(editingCustomDrug.value ? '已更新自定义物质' : '已创建自定义物质')
+  toast.success(editingCustomDrug.value ? t.value.customDrug.updatedToast : t.value.customDrug.createdToast)
   closeTab('custom-drug')
   openDrugDetailTab(saved)
 }
@@ -180,25 +182,25 @@ async function handleSave() {
     <div v-if="!inSheet" class="view-header shape-rect">
       <div class="view-title-group">
         <span class="view-accent shape-rect" />
-        <h2 class="view-title">{{ editingCustomDrug ? '编辑自定义物质' : '新增自定义物质' }}</h2>
+        <h2 class="view-title">{{ editingCustomDrug ? t.customDrug.editTitle : t.customDrug.newTitle }}</h2>
       </div>
       <div class="head-actions">
-        <button type="button" class="flat-btn" @click="closeTab('custom-drug')">取消</button>
+        <button type="button" class="flat-btn" @click="closeTab('custom-drug')">{{ t.customDrug.cancel }}</button>
         <button type="button" class="flat-btn primary" :disabled="!canSave" @click="handleSave">
           <VlIcon name="check" :size="13" />
-          <span>保存物质</span>
+          <span>{{ t.customDrug.saveBtn }}</span>
         </button>
       </div>
     </div>
 
     <div class="form-card shape-rect">
       <div class="flat-field">
-        <label class="flat-label">物质名称</label>
+        <label class="flat-label">{{ t.customDrug.nameLabel }}</label>
         <div class="flat-input-box">
           <input
             type="text"
             class="flat-input"
-            placeholder="例如：黄体酮 / Progesterone"
+            :placeholder="t.customDrug.namePlaceholder"
             :value="name"
             @input="name = ($event.target as HTMLInputElement).value"
           />
@@ -207,35 +209,28 @@ async function handleSave() {
 
       <div class="grid-2">
         <div class="flat-field">
-          <label class="flat-label">房室模型</label>
+          <label class="flat-label">{{ t.customDrug.modelLabel }}</label>
           <VlSelect
             v-model="modelType"
             :options="[
-              { value: 'one_compartment', label: '一室模型 (Bateman)' },
-              { value: 'two_compartment', label: '二室模型 (精确特征根)' },
+              { value: 'one_compartment', label: t.customDrug.modelOne },
+              { value: 'two_compartment', label: t.customDrug.modelTwo },
             ]"
           />
         </div>
 
         <div class="flat-field">
-          <label class="flat-label">默认给药途径</label>
+          <label class="flat-label">{{ t.customDrug.routeLabel }}</label>
           <VlSelect
             v-model="route"
-            :options="[
-              { value: 'oral', label: '口服' },
-              { value: 'sublingual', label: '舌下' },
-              { value: 'injection', label: '注射' },
-              { value: 'gel', label: '凝胶' },
-              { value: 'transdermal', label: '透皮' },
-              { value: 'rectal', label: '直肠' },
-            ]"
+            :options="['oral', 'sublingual', 'injection', 'gel', 'transdermal', 'rectal'].map((val) => ({ value: val, label: getLocalizedRouteLabel(val, locale) }))"
           />
         </div>
       </div>
 
       <div class="grid-2">
         <div class="flat-field">
-          <label class="flat-label">剂量单位</label>
+          <label class="flat-label">{{ t.customDrug.doseUnitLabel }}</label>
           <VlSelect
             v-model="doseUnit"
             :options="[
@@ -248,7 +243,7 @@ async function handleSave() {
         </div>
 
         <div class="flat-field">
-          <label class="flat-label">血药浓度单位</label>
+          <label class="flat-label">{{ t.customDrug.concUnitLabel }}</label>
           <VlSelect
             v-model="displayUnit"
             :options="[
@@ -263,14 +258,14 @@ async function handleSave() {
 
       <div class="grid-2">
         <div class="flat-field">
-          <label class="flat-label">半衰期 t½ (小时)</label>
+          <label class="flat-label">{{ t.customDrug.halfLifeLabel }}</label>
           <div class="flat-input-box">
             <input type="number" step="any" min="0.01" class="flat-input" :value="halfLife" @input="halfLife = ($event.target as HTMLInputElement).value" />
           </div>
         </div>
 
         <div class="flat-field">
-          <label class="flat-label">分布容积 Vd (L/kg)</label>
+          <label class="flat-label">{{ t.customDrug.vdLabel }}</label>
           <div class="flat-input-box">
             <input type="number" step="any" min="0.01" class="flat-input" :value="vd" @input="vd = ($event.target as HTMLInputElement).value" />
           </div>
@@ -279,14 +274,14 @@ async function handleSave() {
 
       <div class="grid-2">
         <div class="flat-field">
-          <label class="flat-label">吸收速率 ka (h⁻¹)</label>
+          <label class="flat-label">{{ t.customDrug.kaLabel }}</label>
           <div class="flat-input-box">
             <input type="number" step="any" min="0.001" class="flat-input" :value="ka" @input="ka = ($event.target as HTMLInputElement).value" />
           </div>
         </div>
 
         <div class="flat-field">
-          <label class="flat-label">生物利用度 F (0–1)</label>
+          <label class="flat-label">{{ t.customDrug.fLabel }}</label>
           <div class="flat-input-box">
             <input type="number" step="any" min="0.001" max="1" class="flat-input" :value="bioavailability" @input="bioavailability = ($event.target as HTMLInputElement).value" />
           </div>
@@ -311,16 +306,16 @@ async function handleSave() {
 
       <div class="grid-2">
         <div class="flat-field">
-          <label class="flat-label">曲线分组（可选）</label>
+          <label class="flat-label">{{ t.customDrug.groupLabel }}</label>
           <div class="flat-input-box">
-            <input type="text" class="flat-input" placeholder="如 E2（相同分组曲线叠加）" :value="groupId" @input="groupId = ($event.target as HTMLInputElement).value" />
+            <input type="text" class="flat-input" :placeholder="t.customDrug.groupPlaceholder" :value="groupId" @input="groupId = ($event.target as HTMLInputElement).value" />
           </div>
         </div>
 
         <div class="flat-field">
-          <label class="flat-label">分子量 g/mol（可选）</label>
+          <label class="flat-label">{{ t.customDrug.mwLabel }}</label>
           <div class="flat-input-box">
-            <input type="number" step="any" min="0" class="flat-input" placeholder="用于 pmol/L 换算" :value="molecularWeight" @input="molecularWeight = ($event.target as HTMLInputElement).value" />
+            <input type="number" step="any" min="0" class="flat-input" :placeholder="t.customDrug.mwPlaceholder" :value="molecularWeight" @input="molecularWeight = ($event.target as HTMLInputElement).value" />
           </div>
         </div>
       </div>
@@ -329,10 +324,8 @@ async function handleSave() {
       <div class="journal-tag-box shape-rect">
         <div class="jtag-head">
           <div class="jtag-title-col">
-            <strong class="jtag-title">物质标签与主观药效曲线</strong>
-            <small class="jtag-desc">
-              带有 <code class="mono">journal</code> 标签的自定义药物在摄入后除保留血药浓度代谢 (PK) 曲线外，还会额外绘制「主观药效感知曲线」。
-            </small>
+            <strong class="jtag-title">{{ t.customDrug.tagsTitle }}</strong>
+            <small class="jtag-desc">{{ t.customDrug.tagsDesc }}</small>
           </div>
           <button
             type="button"
@@ -341,18 +334,18 @@ async function handleSave() {
             @click="journalTagEnabled = !journalTagEnabled"
           >
             <VlIcon :name="journalTagEnabled ? 'check' : 'tag'" :size="12" />
-            <span>{{ journalTagEnabled ? '已标记 journal' : '添加 journal 标签' }}</span>
+            <span>{{ journalTagEnabled ? t.customDrug.tagMarked : t.customDrug.tagAdd }}</span>
           </button>
         </div>
 
         <div class="grid-2">
           <div class="flat-field">
-            <label class="flat-label">其他自定义标签（可选）</label>
+            <label class="flat-label">{{ t.customDrug.extraTagsLabel }}</label>
             <div class="flat-input-box">
               <input
                 type="text"
                 class="flat-input"
-                placeholder="如 镇静, 助眠（逗号分隔）"
+                :placeholder="t.customDrug.extraTagsPlaceholder"
                 :value="extraTagsText"
                 @input="extraTagsText = ($event.target as HTMLInputElement).value"
               />
@@ -360,14 +353,14 @@ async function handleSave() {
           </div>
 
           <div v-if="journalTagEnabled" class="flat-field">
-            <label class="flat-label">常见单次参考剂量 ({{ doseUnit }}，可选)</label>
+            <label class="flat-label">{{ t.customDrug.commonDoseLabel(doseUnit) }}</label>
             <div class="flat-input-box">
               <input
                 type="number"
                 step="any"
                 min="0"
                 class="flat-input"
-                placeholder="用于按剂量缩放药效峰值"
+                :placeholder="t.customDrug.commonDosePlaceholder"
                 :value="commonDoseDisplay"
                 @input="commonDoseDisplay = ($event.target as HTMLInputElement).value"
               />
@@ -377,37 +370,37 @@ async function handleSave() {
 
         <div v-if="journalTagEnabled" class="phase-inputs-grid">
           <div class="flat-field">
-            <label class="flat-label">起效前 (h)</label>
+            <label class="flat-label">{{ t.customDrug.onsetH }}</label>
             <div class="flat-input-box">
-              <input type="number" step="any" min="0" class="flat-input" placeholder="自动" :value="phaseOnsetH" @input="phaseOnsetH = ($event.target as HTMLInputElement).value" />
+              <input type="number" step="any" min="0" class="flat-input" :placeholder="t.customDrug.autoPlaceholder" :value="phaseOnsetH" @input="phaseOnsetH = ($event.target as HTMLInputElement).value" />
             </div>
           </div>
           <div class="flat-field">
-            <label class="flat-label">上升期 (h)</label>
+            <label class="flat-label">{{ t.customDrug.comeupH }}</label>
             <div class="flat-input-box">
-              <input type="number" step="any" min="0" class="flat-input" placeholder="自动" :value="phaseComeupH" @input="phaseComeupH = ($event.target as HTMLInputElement).value" />
+              <input type="number" step="any" min="0" class="flat-input" :placeholder="t.customDrug.autoPlaceholder" :value="phaseComeupH" @input="phaseComeupH = ($event.target as HTMLInputElement).value" />
             </div>
           </div>
           <div class="flat-field">
-            <label class="flat-label">峰值期 (h)</label>
+            <label class="flat-label">{{ t.customDrug.peakH }}</label>
             <div class="flat-input-box">
-              <input type="number" step="any" min="0" class="flat-input" placeholder="自动" :value="phasePeakH" @input="phasePeakH = ($event.target as HTMLInputElement).value" />
+              <input type="number" step="any" min="0" class="flat-input" :placeholder="t.customDrug.autoPlaceholder" :value="phasePeakH" @input="phasePeakH = ($event.target as HTMLInputElement).value" />
             </div>
           </div>
           <div class="flat-field">
-            <label class="flat-label">消退期 (h)</label>
+            <label class="flat-label">{{ t.customDrug.offsetH }}</label>
             <div class="flat-input-box">
-              <input type="number" step="any" min="0" class="flat-input" placeholder="自动" :value="phaseOffsetH" @input="phaseOffsetH = ($event.target as HTMLInputElement).value" />
+              <input type="number" step="any" min="0" class="flat-input" :placeholder="t.customDrug.autoPlaceholder" :value="phaseOffsetH" @input="phaseOffsetH = ($event.target as HTMLInputElement).value" />
             </div>
           </div>
         </div>
       </div>
 
       <div v-if="inSheet" class="sheet-actions">
-        <button type="button" class="flat-btn" style="flex: 1" @click="closeTab('custom-drug')">取消</button>
+        <button type="button" class="flat-btn" style="flex: 1" @click="closeTab('custom-drug')">{{ t.customDrug.cancel }}</button>
         <button type="button" class="flat-btn primary" style="flex: 1.6" :disabled="!canSave" @click="handleSave">
           <VlIcon name="check" :size="13" />
-          <span>保存物质</span>
+          <span>{{ t.customDrug.saveBtn }}</span>
         </button>
       </div>
     </div>

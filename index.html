@@ -12,6 +12,24 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Valence">
     <title>Valence · 药历与血药浓度工作台</title>
+    <script>
+      (() => {
+        try {
+          const locPref = localStorage.getItem('valance-locale-preference') || 'system';
+          const mapLoc = (raw) => {
+            const low = String(raw || '').toLowerCase();
+            if (low.startsWith('ja')) return 'ja';
+            if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-mo') || low.includes('hant')) return 'zh-TW';
+            if (low.startsWith('zh')) return 'zh-CN';
+            return 'en';
+          };
+          document.documentElement.lang =
+            locPref === 'zh-CN' || locPref === 'zh-TW' || locPref === 'en' || locPref === 'ja'
+              ? locPref
+              : mapLoc((navigator.languages && navigator.languages[0]) || navigator.language || 'zh-CN');
+        } catch {}
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 import type { DoseExtras, DrugRecord, GelSite, SublingualTier } from '../../engine'
+import { useTvpI18n } from '../../i18n'
 
 const props = defineProps<{
   drug: DrugRecord | null
@@ -13,6 +14,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: DoseExtras]
 }>()
+
+const { t } = useTvpI18n()
 
 const routeLow = computed(() => (props.route || '').toLowerCase())
 
@@ -31,18 +34,18 @@ const isPatchApplyOrPellet = computed(() =>
 const isPatchRemove = computed(() => routeLow.value === 'patchremove')
 const isTrackedOnly = computed(() => Boolean(props.drug?.tracked_only || props.drug?.model_type === 'tracked_only'))
 
-const tierOptions: SegmentOption<SublingualTier>[] = [
-  { value: 'quick', label: '2m 快速' },
-  { value: 'casual', label: '5m 轻含' },
-  { value: 'standard', label: '10m 标准' },
-  { value: 'strict', label: '15m 严格' },
-]
+const tierOptions = computed<SegmentOption<SublingualTier>[]>(() => [
+  { value: 'quick', label: t.value.routeExtras.tiers.quick },
+  { value: 'casual', label: t.value.routeExtras.tiers.casual },
+  { value: 'standard', label: t.value.routeExtras.tiers.standard },
+  { value: 'strict', label: t.value.routeExtras.tiers.strict },
+])
 
-const gelSiteOptions: SegmentOption<GelSite>[] = [
-  { value: 'arm', label: '手臂' },
-  { value: 'thigh', label: '大腿' },
-  { value: 'scrotal', label: '阴囊' },
-]
+const gelSiteOptions = computed<SegmentOption<GelSite>[]>(() => [
+  { value: 'arm', label: t.value.routeExtras.gelSites.arm },
+  { value: 'thigh', label: t.value.routeExtras.gelSites.thigh },
+  { value: 'scrotal', label: t.value.routeExtras.gelSites.scrotal },
+])
 
 const defaultWearPlaceholder = computed(() => {
   const rp = props.drug?.route_params?.[routeLow.value]
@@ -82,16 +85,16 @@ function handleWearInput(raw: string) {
     class="extras-box shape-rect"
   >
     <div v-if="isTrackedOnly" class="extras-note shape-rect">
-      该药物仅记录用药历史，不参与血药浓度曲线计算。
+      {{ t.routeExtras.trackedOnlyNote }}
     </div>
 
     <div v-if="isPatchRemove" class="extras-note shape-rect">
-      仅记录贴片揭除时间（剂量记为 0），引擎会自动配对最近一次同激素贴片。
+      {{ t.routeExtras.patchRemoveNote }}
     </div>
 
     <template v-if="isDualSublingual">
       <div class="flat-field">
-        <label class="flat-label">舌下含服严格度（黏膜吸收份额）</label>
+        <label class="flat-label">{{ t.routeExtras.slTierLabel }}</label>
         <VlSegmentedControl
           :model-value="modelValue.sublingual_tier || 'standard'"
           :options="tierOptions"
@@ -103,14 +106,14 @@ function handleWearInput(raw: string) {
       </div>
 
       <div class="flat-field">
-        <label class="flat-label">自定义含服时长（分钟，可选覆盖预设）</label>
+        <label class="flat-label">{{ t.routeExtras.slCustomLabel }}</label>
         <div class="flat-input-box">
           <input
             type="number"
             min="1"
             max="60"
             step="1"
-            placeholder="例如 10（留空则按上方档位）"
+            :placeholder="t.routeExtras.slCustomPlaceholder"
             class="flat-input"
             :value="modelValue.sublingual_hold_min ?? ''"
             @input="handleHoldInput(($event.target as HTMLInputElement).value)"
@@ -120,7 +123,7 @@ function handleWearInput(raw: string) {
     </template>
 
     <div v-if="isSiteGel" class="flat-field">
-      <label class="flat-label">凝胶涂抹部位</label>
+      <label class="flat-label">{{ t.routeExtras.gelSiteLabel }}</label>
       <VlSegmentedControl
         :model-value="modelValue.gel_site || 'arm'"
         :options="gelSiteOptions"
@@ -133,13 +136,13 @@ function handleWearInput(raw: string) {
 
     <div v-if="isPatchApplyOrPellet" class="grid-2">
       <div class="flat-field">
-        <label class="flat-label">释放速率 (µg/天，可选)</label>
+        <label class="flat-label">{{ t.routeExtras.releaseRateLabel }}</label>
         <div class="flat-input-box">
           <input
             type="number"
             min="0"
             step="any"
-            :placeholder="unit.includes('/d') ? '已由剂量栏指定' : '如 50 或 100'"
+            :placeholder="unit.includes('/d') ? t.routeExtras.releaseRateSpecified : t.routeExtras.releaseRateExample"
             class="flat-input"
             :value="modelValue.release_rate_ug_day ?? ''"
             @input="handleRateInput(($event.target as HTMLInputElement).value)"
@@ -148,13 +151,13 @@ function handleWearInput(raw: string) {
       </div>
 
       <div class="flat-field">
-        <label class="flat-label">佩戴/有效时长 (h，可选)</label>
+        <label class="flat-label">{{ t.routeExtras.wearDurationLabel }}</label>
         <div class="flat-input-box">
           <input
             type="number"
             min="0.5"
             step="any"
-            :placeholder="`默认 ${defaultWearPlaceholder}h`"
+            :placeholder="t.routeExtras.wearDefaultPlaceholder(String(defaultWearPlaceholder))"
             class="flat-input"
             :value="modelValue.patch_wear_h ?? ''"
             @input="handleWearInput(($event.target as HTMLInputElement).value)"

@@ -1,5 +1,6 @@
 import { ref, readonly } from 'vue'
 import { waitForEngine, engineRevision } from '../services/engineStore'
+import { getTvpMessages } from '../i18n'
 
 const isReady = ref(false)
 const isLoading = ref(false)
@@ -16,7 +17,7 @@ export function useEngine() {
       await waitForEngine()
       isReady.value = true
     } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : '初始化引擎失败'
+      error.value = e instanceof Error ? e.message : getTvpMessages().errors.engineInitFallback
       console.error('[useEngine] init failed:', e)
     } finally {
       isLoading.value = false

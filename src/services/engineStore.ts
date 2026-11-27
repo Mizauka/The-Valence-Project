@@ -3,6 +3,7 @@
 // Handles: preset drug loading, drug/dose/calibration/plan CRUD, OPFS + external sync.
 
 import { ref, readonly } from 'vue'
+import { getTvpMessages } from '../i18n'
 import {
   ValenceEngine,
   generateUUID,
@@ -623,7 +624,7 @@ export async function importAllData(jsonStr: string): Promise<{ doses: number; d
   try {
     data = JSON.parse(jsonStr) as Partial<ExportPayload>
   } catch {
-    throw new Error('无效的 JSON 文件格式')
+    throw new Error(getTvpMessages().errors.invalidJson)
   }
 
   let drugsImported = 0

@@ -20,6 +20,7 @@ import {
   supportsFileSystemAccess,
 } from '../services/persistence'
 import { useToast } from './useToast'
+import { getTvpMessages } from '../i18n'
 
 export function useSettingsData() {
   const toast = useToast()
@@ -73,52 +74,57 @@ export function useSettingsData() {
   }
 
   async function saveWeight(): Promise<void> {
+    const tr = getTvpMessages().settings.toasts
     const v = parseFloat(weightDisplay.value)
     if (Number.isFinite(v) && v >= 10 && v <= 400) {
       weight.value = v
       await setWeight(v)
-      toast.success(`体重已更新为 ${v} kg`)
+      toast.success(tr.weightUpdated(v))
     } else {
       weightDisplay.value = String(weight.value)
-      toast.error('请输入 10–400 kg 之间的有效体重')
+      toast.error(tr.weightInvalid)
     }
   }
 
   async function syncToFolder(): Promise<void> {
+    const msgSet = getTvpMessages()
+    const tr = msgSet.settings.toasts
     try {
-      syncMessage.value = '正在选择文件夹…'
+      syncMessage.value = tr.syncPicking
       savedDirName.value = await pickDataDirectory()
       dirPermissionGranted.value = true
       await saveAll()
-      syncMessage.value = `已同步至 ${savedDirName.value}/data/`
+      syncMessage.value = tr.syncedTo(savedDirName.value || '')
       toast.success(syncMessage.value)
       setTimeout(() => { syncMessage.value = '' }, 3000)
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : '未知错误'
+      const msg = e instanceof Error ? e.message : msgSet.errors.unknownError
       if (e instanceof DOMException && e.name === 'AbortError') {
         syncMessage.value = ''
         return
       }
-      syncMessage.value = '同步失败: ' + msg
+      syncMessage.value = tr.syncFailed(msg)
       toast.error(syncMessage.value)
     }
   }
 
   async function reauthorizeDir(): Promise<void> {
+    const tr = getTvpMessages().settings.toasts
     try {
       const granted = await requestExternalDirPermission()
       dirPermissionGranted.value = granted
       if (granted) {
         savedDirName.value = await getExternalDirName()
         await saveAll()
-        toast.success('目录授权成功并已同步')
+        toast.success(tr.reauthSuccess)
       }
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : '重新授权失败')
+      toast.error(e instanceof Error ? e.message : tr.reauthFailed)
     }
   }
 
   async function doExport(): Promise<void> {
+    const tr = getTvpMessages().settings.toasts
     exporting.value = true
     try {
       const jsonStr = await exportAllData()
@@ -129,9 +135,9 @@ export function useSettingsData() {
       a.download = `valence-backup-${new Date().toISOString().slice(0, 10)}.json`
       a.click()
       URL.revokeObjectURL(url)
-      toast.success('数据已导出为 JSON')
+      toast.success(tr.exported)
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : '导出失败')
+      toast.error(e instanceof Error ? e.message : tr.exportFailed)
     } finally {
       exporting.value = false
     }
@@ -148,16 +154,18 @@ export function useSettingsData() {
     const input = event.target as HTMLInputElement
     const file = input.files?.[0]
     if (!file) return
+    const msgSet = getTvpMessages()
+    const tr = msgSet.settings.toasts
     importing.value = true
     try {
       const text = await file.text()
       const stats = await importAllData(text)
       await syncWeightFromEngine()
-      syncMessage.value = `导入成功：${stats.doses} 条用药、${stats.drugs} 种自定义药物、${stats.labs} 条血检`
+      syncMessage.value = tr.importedStats(stats.doses, stats.drugs, stats.labs)
       toast.success(syncMessage.value)
       setTimeout(() => { syncMessage.value = '' }, 4000)
     } catch (err: unknown) {
-      syncMessage.value = '导入失败: ' + (err instanceof Error ? err.message : '未知错误')
+      syncMessage.value = tr.importFailed(err instanceof Error ? err.message : msgSet.errors.unknownError)
       toast.error(syncMessage.value)
     } finally {
       importing.value = false
@@ -165,9 +173,10 @@ export function useSettingsData() {
   }
 
   async function clearAllRecords(): Promise<number> {
+    const tr = getTvpMessages().settings.toasts
     const count = getAllDosesSync().length
     await clearAllDoses()
-    toast.success(count > 0 ? `已清空全部 ${count} 条用药记录` : '当前没有用药记录')
+    toast.success(count > 0 ? tr.clearedCount(count) : tr.noDosesToClear)
     return count
   }
 
