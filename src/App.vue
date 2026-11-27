@@ -163,6 +163,7 @@ onBeforeUnmount(() => {
         :model-value="mobileTab"
         :pages="['curve', 'records', 'calibration']"
         :direction="mobileDockDirection"
+        transition="fade"
         aria-label="主界面分页"
       >
         <template #default="{ pageId }">
