@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { VlInput, VlSegmentedControl, VlSelect, type SegmentOption } from '@valance-ui/vue'
+import { VlInput, VlScrollArea, VlSegmentedControl, VlSelect, type SegmentOption } from '@valance-ui/vue'
 import {
   DDI_CLASSES,
   DDI_INTERACTIONS,
@@ -12,6 +12,15 @@ import {
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useTvpI18n } from '../../i18n'
+
+withDefaults(
+  defineProps<{
+    inSidebar?: boolean
+  }>(),
+  {
+    inSidebar: false,
+  },
+)
 
 const { locale } = useTvpI18n()
 const { doses } = useDoseHistory()
@@ -110,7 +119,14 @@ const filteredInteractions = computed(() => {
 </script>
 
 <template>
-  <div class="help-view">
+  <div class="help-shell shape-rect" :class="{ 'is-sidebar-shell': inSidebar }">
+    <div v-if="inSidebar" class="panel-header shape-rect">
+      <span class="panel-title">{{ isEn ? 'Help & DDI' : '帮助与相互作用' }}</span>
+      <span class="panel-badge shape-pill">DDI</span>
+    </div>
+
+    <component :is="inSidebar ? VlScrollArea : 'div'" :class="inSidebar ? 'pane-scroll' : 'help-plain-host'">
+      <div class="help-view" :class="{ 'in-sidebar': inSidebar }">
     <!-- Active 24h DDI Warnings -->
     <section v-if="activeWarnings.length > 0" class="help-section">
       <div class="sec-head">
@@ -228,14 +244,57 @@ const filteredInteractions = computed(() => {
         </article>
       </div>
     </section>
+      </div>
+    </component>
   </div>
 </template>
 
 <style scoped>
+.help-shell.is-sidebar-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.panel-header {
+  height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--divider-hairline);
+  flex-shrink: 0;
+}
+
+.panel-title {
+  font-size: var(--ui-font-md);
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.panel-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  background-color: var(--accent-secondary-soft);
+  color: var(--accent-secondary-text);
+}
+
+.pane-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
 .help-view {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.help-view.in-sidebar {
+  padding: 10px 12px 16px 12px;
 }
 
 .help-section {

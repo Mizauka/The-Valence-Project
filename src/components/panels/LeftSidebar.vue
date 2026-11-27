@@ -7,11 +7,12 @@ import PlanListPanel from './PlanListPanel.vue'
 import SubstanceColorsPanel from './SubstanceColorsPanel.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import CreditsView from '../workspace/CreditsView.vue'
+import HelpView from '../workspace/HelpView.vue'
 import { useTvpI18n } from '../../i18n'
 
 const { t } = useTvpI18n()
 const { activitySection } = useWorkbench()
-const sectionOrder = ['history', 'library', 'plans', 'colors', 'credits', 'settings']
+const sectionOrder = ['history', 'library', 'plans', 'colors', 'help', 'credits', 'settings']
 const dir = ref<'next' | 'prev'>('next')
 
 watch(activitySection, (next, prev) => {
@@ -34,6 +35,7 @@ const transitionName = computed(() =>
       <DrugLibraryPanel v-else-if="activitySection === 'library'" key="library" />
       <PlanListPanel v-else-if="activitySection === 'plans'" key="plans" />
       <SubstanceColorsPanel v-else-if="activitySection === 'colors'" key="colors" />
+      <HelpView v-else-if="activitySection === 'help'" key="help" in-sidebar />
       <CreditsView v-else-if="activitySection === 'credits'" key="credits" in-sidebar />
       <SettingsPanel v-else key="settings" />
     </Transition>

@@ -15,10 +15,8 @@ const {
   activitySection,
   leftShown,
   mobileDrawerSection,
-  activeTab,
   setActivitySection,
   setMobileDrawerSection,
-  openHelpTab,
 } = useWorkbench()
 
 const isEn = computed(() => locale.value === 'en')
@@ -71,6 +69,13 @@ const topItems = computed<ActivityBarItem[]>(() => {
       title: isEn.value ? 'Substance Colors' : '物质配色',
       active: leftShown.value && activitySection.value === 'colors',
     },
+    {
+      id: 'help',
+      icon: 'help-circle',
+      label: isEn.value ? 'Help & DDI' : '帮助与相互作用',
+      title: isEn.value ? 'Help & DDI' : '帮助与相互作用',
+      active: leftShown.value && activitySection.value === 'help',
+    },
   ]
 })
 
@@ -82,17 +87,7 @@ const bottomItems = computed<ActivityBarItem[]>(() => {
     ? mobileDrawerSection.value === 'settings'
     : leftShown.value && activitySection.value === 'settings'
 
-  const list: ActivityBarItem[] = []
-  if (!isMobile.value) {
-    list.push({
-      id: 'help',
-      icon: 'help-circle',
-      label: isEn.value ? 'Help & DDI' : '帮助与相互作用',
-      title: isEn.value ? 'Help & DDI' : '帮助与相互作用',
-      active: activeTab.value.kind === 'help',
-    })
-  }
-  list.push(
+  return [
     {
       id: 'credits',
       icon: 'heart',
@@ -107,15 +102,10 @@ const bottomItems = computed<ActivityBarItem[]>(() => {
       title: t.value.nav.activity.settings,
       active: settingsActive,
     },
-  )
-  return list
+  ]
 })
 
 function handleSelect(item: ActivityBarItem) {
-  if (item.id === 'help') {
-    openHelpTab()
-    return
-  }
   if (isMobile.value) {
     setMobileDrawerSection(item.id as MobileDrawerSection)
   } else {

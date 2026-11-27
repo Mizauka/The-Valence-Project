@@ -3,7 +3,7 @@ import type { DockSheetDetent } from '@valance-ui/vue'
 import type { DrugRecord, LabResult } from '../engine'
 import { getDrugPrimaryName, getTvpMessages } from '../i18n'
 
-export type ActivitySection = 'history' | 'library' | 'plans' | 'colors' | 'credits' | 'settings'
+export type ActivitySection = 'history' | 'library' | 'plans' | 'colors' | 'help' | 'credits' | 'settings'
 export type RightPanelTab = 'calibration' | 'inspector'
 export type ViewportTier = 'phone' | 'dual' | 'desktop'
 export type DualActiveSide = 'left' | 'right' | 'none'
@@ -205,6 +205,7 @@ function ensureHydrated() {
       parsed.activitySection === 'library' ||
       parsed.activitySection === 'plans' ||
       parsed.activitySection === 'colors' ||
+      parsed.activitySection === 'help' ||
       parsed.activitySection === 'credits' ||
       parsed.activitySection === 'settings'
     ) {
