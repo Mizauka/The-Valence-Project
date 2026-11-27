@@ -2,10 +2,8 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { VlEmptyState, VlIcon, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
 import {
-  EFFECT_PHASE_LABELS,
   evalEffectCourseAt,
   formatDoseAmount,
-  formatRouteLabel,
   getEffectCurveSegments,
   getEffectPhase,
   type EffectDoseEvent,
@@ -13,36 +11,38 @@ import {
 } from '../../engine'
 import { engineRevision } from '../../services/engineStore'
 import { useEffectSimulation } from '../../composables/useEffectSimulation'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
+import { useSubstanceColors, resolveSubstanceColorKey } from '../../composables/useSubstanceColors'
 import { formatCompactDateTime } from '../../composables/useDateTime'
 import {
   buildTimeAxisTicks,
   decimateVisibleIndices,
   formatDurationCompact,
 } from './chartMath'
+import {
+  getDrugPrimaryName,
+  getLocalizedEffectPhaseLabel,
+  getLocalizedRouteLabel,
+  useTvpI18n,
+} from '../../i18n'
 
 export type EffectWindow = 'day' | '48h' | 'week' | 'all'
 
-const windowOptions: SegmentOption<EffectWindow>[] = [
-  { value: 'day', label: '日' },
-  { value: '48h', label: '48h' },
-  { value: 'week', label: '周' },
-  { value: 'all', label: '全部' },
-]
+const { t, locale } = useTvpI18n()
 
-// Distinguish effect palette rhythm cleanly from PK chart
-const EFFECT_COLOR_VARS = [
-  'var(--chart-series-2)',
-  'var(--chart-series-1)',
-  'var(--chart-series-3)',
-  'var(--chart-series-5)',
-  'var(--chart-series-4)',
-  'var(--chart-series-6)',
-]
+const windowOptions = computed<SegmentOption<EffectWindow>[]>(() => [
+  { value: 'day', label: t.value.effectChart.windows.day },
+  { value: '48h', label: t.value.effectChart.windows.h48 },
+  { value: 'week', label: t.value.effectChart.windows.week },
+  { value: 'all', label: t.value.effectChart.windows.all },
+])
 
 const eff = useEffectSimulation()
+const { allDrugs } = useDrugLibrary()
 const { isMobile, openAddDoseTab } = useWorkbench()
+const { colorMap, getSubstanceColor } = useSubstanceColors()
 const toast = useToast()
 
 const chartHostRef = ref<HTMLElement | null>(null)
@@ -139,13 +139,38 @@ watch(
   { immediate: true },
 )
 
-const coloredSeries = computed(() =>
-  eff.effectSeries.value.map((s, idx) => ({
-    ...s,
-    color: EFFECT_COLOR_VARS[idx % EFFECT_COLOR_VARS.length]!,
-    hidden: hiddenDrugs.value.has(s.drugId),
-  })),
-)
+const coloredSeries = computed(() => {
+  const _colorsRef = colorMap.value
+  void _colorsRef
+  const drugMap = new Map(allDrugs.value.map(d => [d.drug_id, d]))
+  return eff.effectSeries.value.map(s => {
+    const drug = drugMap.get(s.drugId)
+    const colorKey = resolveSubstanceColorKey({
+      groupId: drug?.group_id || undefined,
+      drugId: s.drugId,
+      name: s.name,
+    })
+    return {
+      ...s,
+      color: getSubstanceColor(colorKey),
+      hidden: hiddenDrugs.value.has(s.drugId),
+    }
+  })
+})
+
+const tooltipStyle = computed(() => {
+  if (hoverX.value === null) return {}
+  const placeLeft = hoverX.value > chartWidth.value * 0.54
+  return placeLeft
+    ? {
+        right: `${Math.max(8, chartWidth.value - hoverX.value + 10)}px`,
+        top: `${pad.value.top + 4}px`,
+      }
+    : {
+        left: `${Math.max(pad.value.left + 6, hoverX.value + 10)}px`,
+        top: `${pad.value.top + 4}px`,
+      }
+})
 
 // ─── Coordinate Mapping & Exact Bezier Path Generation ────────────
 
@@ -227,7 +252,7 @@ const yTicks = computed(() => [
 
 const xTicks = computed(() => {
   const [minH, maxH] = viewRange.value
-  return buildTimeAxisTicks(minH, maxH, pad.value.left, plotW.value, isMobile.value)
+  return buildTimeAxisTicks(minH, maxH, pad.value.left, plotW.value, isMobile.value, t.value.valenceChart.monthTick)
 })
 
 const nowX = computed(() => {
@@ -242,14 +267,14 @@ const nowX = computed(() => {
 const activeInspectTimeH = computed(() => hoverTimeH.value ?? nowMs.value / 3_600_000)
 
 const telemetryItems = computed(() => {
-  const t = activeInspectTimeH.value
+  const inspectT = activeInspectTimeH.value
   return coloredSeries.value
     .filter(s => !s.hidden)
     .map(s => {
       let survival = 1.0
       let activeDose: EffectDoseEvent | null = null
       for (const d of s.doses) {
-        const tau = t - d.timeH
+        const tau = inspectT - d.timeH
         if (tau >= 0 && tau <= d.course.overH) {
           const v = evalEffectCourseAt(tau, d.course)
           survival *= 1 - Math.min(1, v)
@@ -263,27 +288,27 @@ const telemetryItems = computed(() => {
       let etaText = ''
       const refDose = activeDose ?? fallbackDose
       if (refDose) {
-        const tau = t - refDose.timeH
+        const tau = inspectT - refDose.timeH
         phase = getEffectPhase(tau, refDose.course)
         if (tau < 0) {
-          etaText = `${formatDurationCompact(-tau)}后起`
+          etaText = t.value.effectChart.etaOnset(formatDurationCompact(-tau, locale.value))
         } else if (tau < refDose.course.peakStartH) {
-          etaText = `${formatDurationCompact(refDose.course.peakStartH - tau)}达峰`
+          etaText = t.value.effectChart.etaPeak(formatDurationCompact(refDose.course.peakStartH - tau, locale.value))
         } else if (tau < refDose.course.overH) {
-          etaText = `${formatDurationCompact(refDose.course.overH - tau)}消退`
+          etaText = t.value.effectChart.etaOver(formatDurationCompact(refDose.course.overH - tau, locale.value))
         }
       }
 
       return {
         drugId: s.drugId,
-        name: s.zhName || s.name,
+        name: getDrugPrimaryName({ drugId: s.drugId, name: s.name, zhName: s.zhName }, locale.value),
         color: s.color,
         intensity,
         pct: Math.round(intensity * 100),
         phase,
-        phaseLabel: EFFECT_PHASE_LABELS[phase],
+        phaseLabel: getLocalizedEffectPhaseLabel(phase, locale.value),
         etaText,
-        routeLabel: refDose ? formatRouteLabel(refDose.route) : '',
+        routeLabel: refDose ? getLocalizedRouteLabel(refDose.route, locale.value) : '',
         y: mapY(intensity),
       }
     })
@@ -407,8 +432,11 @@ function onTouchMove(e: TouchEvent) {
   }
 }
 
-function onTouchEnd() {
+function onTouchEnd(e: TouchEvent) {
   pinchStartDist = 0
+  if (e.touches.length === 0) {
+    hoverTimeH.value = null
+  }
 }
 
 function resetZoom() {
@@ -464,14 +492,14 @@ function toggleDrug(drugId: string) {
 async function handleRefresh() {
   nowMs.value = Date.now()
   await eff.simulateEffects(true)
-  toast.success('主观药效曲线已刷新')
+  toast.success(t.value.effectChart.refreshedToast)
 }
 
 function exportEffects(format: 'csv' | 'json') {
   exportMenuOpen.value = false
   const list = eff.effectSeries.value
   if (!list.length) {
-    toast.error('当前暂无可导出的药效曲线')
+    toast.error(t.value.effectChart.noDataExportToast)
     return
   }
   const stamp = new Date().toISOString().slice(0, 10)
@@ -499,7 +527,7 @@ function exportEffects(format: 'csv' | 'json') {
   a.download = `valence-effects-${stamp}.${format}`
   a.click()
   URL.revokeObjectURL(url)
-  toast.success(`已导出 ${format.toUpperCase()} 药效曲线`)
+  toast.success(t.value.effectChart.exportedToast(format.toUpperCase()))
 }
 
 function measureHost() {
@@ -531,13 +559,13 @@ onBeforeUnmount(() => {
   <section class="vchart-root echart-root shape-rect" data-chart-interactive>
     <div class="vchart-toolbar shape-rect">
       <div class="toolbar-left">
-        <span class="kind-chip shape-pill">主观药效</span>
+        <span class="kind-chip shape-pill">{{ t.effectChart.chip }}</span>
         <VlSegmentedControl
           v-model="timeWindow"
           :options="windowOptions"
           size="md"
           surface="activity"
-          aria-label="药效时间范围"
+          :aria-label="t.effectChart.timeRangeAria"
         />
       </div>
 
@@ -546,17 +574,17 @@ onBeforeUnmount(() => {
           v-if="isZoomed"
           type="button"
           class="toolbar-pill shape-pill"
-          title="恢复预设时间窗口（双击图表也可重置）"
+          :title="t.effectChart.resetViewTitle"
           @click="resetZoom"
         >
           <VlIcon name="reset" :size="12" />
-          <span>重置视图</span>
+          <span>{{ t.effectChart.resetView }}</span>
         </button>
 
         <button
           type="button"
           class="toolbar-icon-btn"
-          title="刷新药效曲线"
+          :title="t.effectChart.refreshTitle"
           @click="handleRefresh"
         >
           <VlIcon name="refresh" :size="14" />
@@ -567,35 +595,17 @@ onBeforeUnmount(() => {
             type="button"
             class="toolbar-icon-btn"
             :class="{ active: exportMenuOpen }"
-            title="导出药效数据"
+            :title="t.effectChart.exportTitle"
             @click="exportMenuOpen = !exportMenuOpen"
           >
             <VlIcon name="download" :size="14" />
           </button>
 
           <div v-if="exportMenuOpen" class="export-popover shape-rect">
-            <button type="button" class="export-item shape-rect" @click="exportEffects('csv')">导出 CSV 表格</button>
-            <button type="button" class="export-item shape-rect" @click="exportEffects('json')">导出 JSON 数据</button>
+            <button type="button" class="export-item shape-rect" @click="exportEffects('csv')">{{ t.effectChart.exportCsv }}</button>
+            <button type="button" class="export-item shape-rect" @click="exportEffects('json')">{{ t.effectChart.exportJson }}</button>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Live Subjective Phase Telemetry Strip -->
-    <div v-if="coloredSeries.length > 0" class="telemetry-bar shape-rect">
-      <span class="telemetry-time shape-pill" :class="{ scrubbing: hoverTimeH !== null }">
-        <span class="telemetry-dot shape-circle" />
-        {{ hoverTimeH !== null ? formatCompactDateTime(hoverTimeH * 3_600_000) : '现在' }}
-      </span>
-
-      <div class="telemetry-values">
-        <span v-for="item in telemetryItems" :key="item.drugId" class="telemetry-item">
-          <span class="item-dot shape-circle" :style="{ backgroundColor: item.color }" />
-          <span class="item-name">{{ item.name }}</span>
-          <span class="phase-pill shape-pill" :data-phase="item.phase">{{ item.phaseLabel }}</span>
-          <strong class="item-num">{{ item.pct }}%</strong>
-          <span class="item-eta">{{ item.etaText || '—' }}</span>
-        </span>
       </div>
     </div>
 
@@ -629,7 +639,7 @@ onBeforeUnmount(() => {
         </defs>
 
         <text :x="pad.left - 8" y="14" text-anchor="end" class="axis-unit-text">
-          药效
+          {{ t.effectChart.yAxisLabel }}
         </text>
 
         <!-- Horizontal Reference Gridlines -->
@@ -702,7 +712,7 @@ onBeforeUnmount(() => {
                   :stroke="s.color"
                   stroke-width="2"
                 >
-                  <title>{{ s.name }} {{ formatDoseAmount(d.doseAmount) }} {{ d.displayUnit }} ({{ formatRouteLabel(d.route) }})</title>
+                  <title>{{ getDrugPrimaryName({ drugId: s.drugId, name: s.name, zhName: s.zhName }, locale) }} {{ formatDoseAmount(d.doseAmount) }} {{ d.displayUnit }} ({{ getLocalizedRouteLabel(d.route, locale) }})</title>
                 </circle>
               </template>
 
@@ -762,18 +772,33 @@ onBeforeUnmount(() => {
 
         <g v-if="nowX !== null" :transform="`translate(${Math.min(pad.left + plotW - 24, Math.max(pad.left + 24, nowX))}, ${pad.top - 10})`">
           <rect x="-18" y="-9" width="36" height="17" rx="8.5" class="now-pill-bg" />
-          <text x="0" y="3" text-anchor="middle" class="now-pill-text">现在</text>
+          <text x="0" y="3" text-anchor="middle" class="now-pill-text">{{ t.effectChart.nowLabel }}</text>
         </g>
       </svg>
+
+      <!-- Transparent Floating Hover / Scrub Tooltip -->
+      <div
+        v-if="hoverX !== null && hoverTimeH !== null && telemetryItems.length > 0"
+        class="hover-tooltip shape-rect"
+        :style="tooltipStyle"
+      >
+        <div class="tooltip-time">{{ formatCompactDateTime(hoverTimeH * 3_600_000) }}</div>
+        <div v-for="item in telemetryItems" :key="`etip-${item.drugId}`" class="tooltip-row">
+          <span class="tooltip-dot shape-circle" :style="{ backgroundColor: item.color }" />
+          <span class="tooltip-name">{{ item.name }}</span>
+          <span class="phase-pill shape-pill" :data-phase="item.phase">{{ item.phaseLabel }}</span>
+          <strong class="tooltip-val">{{ item.pct }}%</strong>
+        </div>
+      </div>
 
       <VlEmptyState
         v-else
         shape="flower"
         :morph-shapes="['flower', 'clover-4', 'cookie-7']"
         icon="sparkles"
-        title="暂无主观药效记录"
-        description="录入任意 Journal 药物或带有 journal 标签的自定义药物后，将绘制主观药效时间轴曲线。"
-        cta-label="记录用药"
+        :title="t.effectChart.emptyTitle"
+        :description="t.effectChart.emptyDesc"
+        :cta-label="t.effectChart.emptyCta"
         cta-icon="plus"
         @action="openAddDoseTab()"
       />
@@ -784,7 +809,7 @@ onBeforeUnmount(() => {
       v-if="coloredSeries.length > 0"
       ref="scrubberRef"
       class="vchart-scrubber shape-rect"
-      title="拖动视窗平移时间范围，拖动两侧把手缩放"
+      :title="t.effectChart.scrubberTitle"
     >
       <svg class="scrubber-svg" preserveAspectRatio="none" :viewBox="`0 0 ${Math.max(100, chartWidth - 24)} 16`">
         <path :d="scrubberPreviewPath" fill="none" stroke="var(--text-muted)" stroke-opacity="0.45" stroke-width="1.25" />
@@ -799,26 +824,6 @@ onBeforeUnmount(() => {
         <span class="scrubber-handle left" @pointerdown="startScrub('left', $event)" />
         <span class="scrubber-handle right" @pointerdown="startScrub('right', $event)" />
       </div>
-    </div>
-
-    <!-- Bottom Legend -->
-    <div v-if="coloredSeries.length > 0" class="vchart-legend shape-rect">
-      <button
-        v-for="s in coloredSeries"
-        :key="s.drugId"
-        type="button"
-        class="legend-pill shape-pill"
-        :class="{ muted: s.hidden }"
-        @click="toggleDrug(s.drugId)"
-      >
-        <span class="legend-dot shape-circle" :style="{ backgroundColor: s.color }" />
-        <span class="legend-name">{{ s.zhName || s.name }}</span>
-        <span class="legend-cal">{{ s.hasExactDuration ? '实测时间轴' : 'PK推导' }}</span>
-      </button>
-
-      <span v-if="!isMobile" class="legend-hint">
-        滚轮缩放 · 拖拽平移 · 双击重置
-      </span>
     </div>
   </section>
 </template>
@@ -1098,6 +1103,61 @@ onBeforeUnmount(() => {
 
 .vchart-stage.panning {
   cursor: grabbing;
+}
+
+.hover-tooltip {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  padding: 6px 9px;
+  min-width: 146px;
+  max-width: 240px;
+  background-color: color-mix(in srgb, var(--bg-base) 74%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--divider-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tooltip-time {
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--divider-hairline);
+  padding-bottom: 2px;
+  margin-bottom: 1px;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ui-font-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tooltip-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+}
+
+.tooltip-name {
+  font-weight: 700;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 84px;
+}
+
+.tooltip-val {
+  margin-left: auto;
+  font-weight: 800;
+  color: var(--text-primary);
 }
 
 .vchart-svg {

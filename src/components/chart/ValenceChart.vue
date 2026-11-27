@@ -13,26 +13,22 @@ import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
+import { useSubstanceColors, resolveSubstanceColorKey } from '../../composables/useSubstanceColors'
+import { useAppPreferences } from '../../composables/useAppPreferences'
 import { formatCompactDateTime } from '../../composables/useDateTime'
 import { VlEmptyState, VlIcon, VlSegmentedControl, type SegmentOption } from '@valance-ui/vue'
+import { getDrugPrimaryName, useTvpI18n } from '../../i18n'
 
 export type TimeWindow = 'day' | 'week' | 'month' | 'all'
 
-const windowOptions: SegmentOption<TimeWindow>[] = [
-  { value: 'day', label: '日' },
-  { value: 'week', label: '周' },
-  { value: 'month', label: '月' },
-  { value: 'all', label: '全部' },
-]
+const { t, locale } = useTvpI18n()
 
-const SERIES_COLOR_VARS = [
-  'var(--chart-series-1)',
-  'var(--chart-series-2)',
-  'var(--chart-series-3)',
-  'var(--chart-series-4)',
-  'var(--chart-series-5)',
-  'var(--chart-series-6)',
-]
+const windowOptions = computed<SegmentOption<TimeWindow>[]>(() => [
+  { value: 'day', label: t.value.valenceChart.windows.day },
+  { value: 'week', label: t.value.valenceChart.windows.week },
+  { value: 'month', label: t.value.valenceChart.windows.month },
+  { value: 'all', label: t.value.valenceChart.windows.all },
+])
 
 const sim = useSimulation()
 const eff = useEffectSimulation()
@@ -40,6 +36,8 @@ const { labResults } = useCalibration()
 const { doses } = useDoseHistory()
 const { allDrugs } = useDrugLibrary()
 const { isMobile, openAddDoseTab } = useWorkbench()
+const { colorMap, getSubstanceColor } = useSubstanceColors()
+const { activeHrtTarget } = useAppPreferences()
 const toast = useToast()
 
 const chartHostRef = ref<HTMLElement | null>(null)
@@ -224,8 +222,11 @@ const preparedData = computed(() => {
   const anchorPick = autoPickConcentrationUnit(anchorPeak, anchor.display_unit)
   let yMax = niceCeil(anchorPeak * anchorPick.factor * 1.14)
 
+  const _colorsRef = colorMap.value
+  void _colorsRef
   const list: PreparedSeries[] = results.map((r, idx) => {
-    const color = SERIES_COLOR_VARS[idx % SERIES_COLOR_VARS.length]!
+    const colorKey = resolveSubstanceColorKey({ groupId: r.group_id, name: r.drug_name })
+    const color = getSubstanceColor(colorKey)
     const band = bands.get(r.drug_name)
     const isHidden = hiddenSeries.value.has(r.drug_name)
 
@@ -304,6 +305,49 @@ const preparedData = computed(() => {
   const anchorUnit = activeVisible.length === 1 ? activeVisible[0]!.unit : ''
 
   return { series: list, yMax, anchorUnit }
+})
+
+const hrtTargetOverlay = computed(() => {
+  const target = activeHrtTarget.value
+  if (!target) return null
+  const series = preparedData.value.series.find(
+    s => !s.hidden && (s.groupId === target.groupId || s.name === target.groupId),
+  )
+  if (!series) return null
+  const conv = (v: number) =>
+    convertConcentration(v, target.unit, series.unit, series.molecularWeight)
+  const b = target.bands
+  const makeBand = (id: string, label: string, minV: number, maxV: number, fill: string) => {
+    const yTop = mapY(conv(maxV))
+    const yBot = mapY(conv(minV))
+    return {
+      id,
+      label,
+      y: Math.min(yTop, yBot),
+      h: Math.max(0, Math.abs(yBot - yTop)),
+      yTop,
+      fill,
+    }
+  }
+  return [
+    makeBand('low', '低', b.lowMin, b.lowMax, '#0EA5E9'),
+    makeBand('mid', '中', b.midMin, b.midMax, '#16A34A'),
+    makeBand('high', '高', b.highMin, b.highMax, '#D97706'),
+  ]
+})
+
+const tooltipStyle = computed(() => {
+  if (hoverX.value === null) return {}
+  const placeLeft = hoverX.value > chartWidth.value * 0.54
+  return placeLeft
+    ? {
+        right: `${Math.max(8, chartWidth.value - hoverX.value + 10)}px`,
+        top: `${pad.value.top + 4}px`,
+      }
+    : {
+        left: `${Math.max(pad.value.left + 6, hoverX.value + 10)}px`,
+        top: `${pad.value.top + 4}px`,
+      }
 })
 
 // ─── Coordinate Mapping & SVG Path Generators ─────────────────────
@@ -473,10 +517,10 @@ const xTicks = computed(() => {
 
   const ticks: Array<{ timeH: number; x: number; label: string; isMajor: boolean }> = []
   let prevDay = -1
-  for (let t = firstH; t <= maxH + 1e-6; t += stepH) {
-    const x = mapX(t)
+  for (let tickH = firstH; tickH <= maxH + 1e-6; tickH += stepH) {
+    const x = mapX(tickH)
     if (x < pad.value.left - 2 || x > pad.value.left + plotW.value + 2) continue
-    const dt = new Date(t * 3_600_000)
+    const dt = new Date(tickH * 3_600_000)
     const dayKey = dt.getFullYear() * 10000 + (dt.getMonth() + 1) * 100 + dt.getDate()
     const isNewDay = dayKey !== prevDay
     prevDay = dayKey
@@ -487,11 +531,11 @@ const xTicks = computed(() => {
       const mm = String(dt.getMinutes()).padStart(2, '0')
       label = isNewDay ? `${dt.getMonth() + 1}/${dt.getDate()} ${hh}:${mm}` : `${hh}:${mm}`
     } else if (dt.getDate() === 1) {
-      label = `${dt.getMonth() + 1}月`
+      label = t.value.valenceChart.monthTick(dt.getMonth() + 1)
     } else {
       label = `${dt.getMonth() + 1}/${dt.getDate()}`
     }
-    ticks.push({ timeH: t, x, label, isMajor: dt.getDate() === 1 })
+    ticks.push({ timeH: tickH, x, label, isMajor: dt.getDate() === 1 })
   }
   return ticks
 })
@@ -516,10 +560,11 @@ const visibleDoseTicks = computed(() => {
     // Skip visually overlapping ticks (< 3px apart) so 1,600 doses never bloat SVG DOM
     if (x - lastX < 3) continue
     lastX = x
+    const drugLabel = drug ? getDrugPrimaryName(drug, locale.value) : d.drugName
     out.push({
       id: d.dose_id,
       x,
-      label: `${d.drugName} ${d.display_amount.toFixed(1)}${d.display_unit}`,
+      label: `${drugLabel} ${d.display_amount.toFixed(1)}${d.display_unit}`,
     })
     if (out.length >= 180) break
   }
@@ -531,18 +576,23 @@ const visibleDoseTicks = computed(() => {
 const activeInspectTimeH = computed(() => hoverTimeH.value ?? nowMs.value / 3_600_000)
 
 const telemetryItems = computed(() => {
-  const t = activeInspectTimeH.value
+  const inspectT = activeInspectTimeH.value
   return preparedData.value.series
     .filter(s => !s.hidden)
     .map(s => {
-      const rawVal = interpolateConcentration(s.timeH, s.raw, t) ?? 0
-      const calVal = s.calibrated ? interpolateConcentration(s.timeH, s.calibrated, t) : null
-      const ci95Lo = s.ci95Low ? interpolateConcentration(s.timeH, s.ci95Low, t) : null
-      const ci95Hi = s.ci95High ? interpolateConcentration(s.timeH, s.ci95High, t) : null
+      const rawVal = interpolateConcentration(s.timeH, s.raw, inspectT) ?? 0
+      const calVal = s.calibrated ? interpolateConcentration(s.timeH, s.calibrated, inspectT) : null
+      const ci95Lo = s.ci95Low ? interpolateConcentration(s.timeH, s.ci95Low, inspectT) : null
+      const ci95Hi = s.ci95High ? interpolateConcentration(s.timeH, s.ci95High, inspectT) : null
       const displayVal = calVal ?? rawVal
+      const matched = allDrugs.value.find(
+        d => d.name === s.name || (s.zhName && d.zh_name === s.zhName) || d.group_id === s.groupId,
+      )
       return {
         key: s.key,
-        name: s.zhName || s.name,
+        name: matched
+          ? getDrugPrimaryName(matched, locale.value)
+          : getDrugPrimaryName({ name: s.name, zhName: s.zhName }, locale.value),
         color: s.color,
         unit: s.unit,
         rawVal,
@@ -687,8 +737,11 @@ function onTouchMove(e: TouchEvent) {
   }
 }
 
-function onTouchEnd() {
+function onTouchEnd(e: TouchEvent) {
   pinchStartDist = 0
+  if (e.touches.length === 0) {
+    hoverTimeH.value = null
+  }
 }
 
 function resetZoom() {
@@ -745,10 +798,19 @@ function toggleSeries(key: string) {
   hiddenSeries.value = next
 }
 
+function seriesDisplayName(s: { name: string; zhName?: string; groupId?: string }): string {
+  const matched = allDrugs.value.find(
+    d => d.name === s.name || (s.zhName && d.zh_name === s.zhName) || (s.groupId && d.group_id === s.groupId),
+  )
+  return matched
+    ? getDrugPrimaryName(matched, locale.value)
+    : getDrugPrimaryName({ name: s.name, zhName: s.zhName }, locale.value)
+}
+
 async function handleRefresh() {
   nowMs.value = Date.now()
   await sim.simulate(true)
-  toast.success('浓度曲线已刷新')
+  toast.success(t.value.valenceChart.refreshedToast)
 }
 
 function exportSeries(format: 'json' | 'csv' | 'txt') {
@@ -756,7 +818,7 @@ function exportSeries(format: 'json' | 'csv' | 'txt') {
   const results = sim.rawResults.value
   const bands = sim.calibrationBands.value
   if (!results.length) {
-    toast.error('当前暂无可导出的曲线数据')
+    toast.error(t.value.valenceChart.noDataExportToast)
     return
   }
   const stamp = new Date().toISOString().slice(0, 10)
@@ -796,11 +858,18 @@ function exportSeries(format: 'json' | 'csv' | 'txt') {
     }
     content = lines.join('\n')
   } else {
-    const lines = [`Valence 血药浓度模拟摘要 (${new Date().toLocaleString()})`, '']
+    const lines = [t.value.valenceChart.txtHeader(new Date().toLocaleString()), '']
     for (const s of sim.summaries.value) {
+      const calVal = s.calibratedCurrent !== null ? s.calibratedCurrent.toFixed(2) : null
       lines.push(
-        `[${s.zhName || s.name}] 当前估算: ${s.current.toFixed(2)} ${s.unit} | 峰值: ${s.peak.toFixed(2)} ${s.unit} (${formatCompactDateTime(s.peakTimeH * 3_600_000)})` +
-          (s.calibratedCurrent !== null ? ` | 校准当前: ${s.calibratedCurrent.toFixed(2)} ${s.unit}` : ''),
+        t.value.valenceChart.txtLine(
+          seriesDisplayName(s),
+          s.current.toFixed(2),
+          s.unit,
+          s.peak.toFixed(2),
+          formatCompactDateTime(s.peakTimeH * 3_600_000),
+          calVal,
+        ),
       )
     }
     content = lines.join('\n')
@@ -813,7 +882,7 @@ function exportSeries(format: 'json' | 'csv' | 'txt') {
   a.download = `valence-curve-${stamp}.${format}`
   a.click()
   URL.revokeObjectURL(url)
-  toast.success(`已导出 ${format.toUpperCase()} 曲线数据`)
+  toast.success(t.value.valenceChart.exportedToast(format.toUpperCase()))
 }
 
 // ─── Resize & Lifecycle ───────────────────────────────────────────
@@ -848,13 +917,13 @@ onBeforeUnmount(() => {
     <!-- Top Control Strip -->
     <div class="vchart-toolbar shape-rect">
       <div class="toolbar-left">
-        <span v-if="eff.hasEffectDoses.value" class="kind-chip shape-pill">PK 浓度</span>
+        <span v-if="eff.hasEffectDoses.value" class="kind-chip shape-pill">{{ t.valenceChart.pkChip }}</span>
         <VlSegmentedControl
           v-model="timeWindow"
           :options="windowOptions"
           size="md"
           surface="activity"
-          aria-label="时间范围"
+          :aria-label="t.valenceChart.timeRangeAria"
         />
       </div>
 
@@ -863,17 +932,17 @@ onBeforeUnmount(() => {
           v-if="isZoomed"
           type="button"
           class="toolbar-pill shape-pill"
-          title="恢复预设时间窗口（双击图表也可重置）"
+          :title="t.valenceChart.resetViewTitle"
           @click="resetZoom"
         >
           <VlIcon name="reset" :size="12" />
-          <span>重置视图</span>
+          <span>{{ t.valenceChart.resetView }}</span>
         </button>
 
         <button
           type="button"
           class="toolbar-icon-btn"
-          title="刷新仿真曲线"
+          :title="t.valenceChart.refreshTitle"
           @click="handleRefresh"
         >
           <VlIcon name="refresh" :size="14" />
@@ -884,42 +953,18 @@ onBeforeUnmount(() => {
             type="button"
             class="toolbar-icon-btn"
             :class="{ active: exportMenuOpen }"
-            title="导出曲线数据"
+            :title="t.valenceChart.exportTitle"
             @click="exportMenuOpen = !exportMenuOpen"
           >
             <VlIcon name="download" :size="14" />
           </button>
 
           <div v-if="exportMenuOpen" class="export-popover shape-rect">
-            <button type="button" class="export-item shape-rect" @click="exportSeries('csv')">导出 CSV 表格</button>
-            <button type="button" class="export-item shape-rect" @click="exportSeries('json')">导出 JSON 数据</button>
-            <button type="button" class="export-item shape-rect" @click="exportSeries('txt')">导出 TXT 摘要</button>
+            <button type="button" class="export-item shape-rect" @click="exportSeries('csv')">{{ t.valenceChart.exportCsv }}</button>
+            <button type="button" class="export-item shape-rect" @click="exportSeries('json')">{{ t.valenceChart.exportJson }}</button>
+            <button type="button" class="export-item shape-rect" @click="exportSeries('txt')">{{ t.valenceChart.exportTxt }}</button>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Docked Telemetry Readout Strip (Crosshair / Live Now) -->
-    <div v-if="preparedData.series.length > 0" class="telemetry-bar shape-rect">
-      <span class="telemetry-time shape-pill" :class="{ scrubbing: hoverTimeH !== null }">
-        <span class="telemetry-dot shape-circle" />
-        {{ hoverTimeH !== null ? formatCompactDateTime(hoverTimeH * 3_600_000) : '现在' }}
-      </span>
-
-      <div class="telemetry-values">
-        <span v-for="item in telemetryItems" :key="item.key" class="telemetry-item">
-          <span class="item-dot shape-circle" :style="{ backgroundColor: item.color }" />
-          <span class="item-name">{{ item.name }}</span>
-          <strong class="item-num">{{ fmtVal(item.displayVal) }}</strong>
-          <span class="item-unit">{{ item.unit }}</span>
-          <span v-if="item.calVal !== null" class="item-cal-tag shape-pill">校准</span>
-          <span
-            v-if="item.ci95Lo !== null && item.ci95Hi !== null && Math.abs(item.ci95Hi - item.ci95Lo) > 0.05"
-            class="item-ci"
-          >
-            ({{ fmtVal(item.ci95Lo) }}–{{ fmtVal(item.ci95Hi) }})
-          </span>
-        </span>
       </div>
     </div>
 
@@ -1007,6 +1052,41 @@ onBeforeUnmount(() => {
 
         <!-- Clipped Curves, CI Bands, Area Fills, Lab Dots & Now Line -->
         <g clip-path="url(#valence-plot-clip)">
+          <!-- Optional HRT Target Reference Bands -->
+          <template v-if="hrtTargetOverlay">
+            <g v-for="band in hrtTargetOverlay" :key="`hrt-band-${band.id}`">
+              <rect
+                :x="pad.left"
+                :y="band.y"
+                :width="plotW"
+                :height="band.h"
+                :fill="band.fill"
+                fill-opacity="0.08"
+              />
+              <line
+                :x1="pad.left"
+                :x2="pad.left + plotW"
+                :y1="band.yTop"
+                :y2="band.yTop"
+                :stroke="band.fill"
+                stroke-opacity="0.45"
+                stroke-width="1"
+                stroke-dasharray="4 3"
+              />
+              <text
+                :x="pad.left + plotW - 4"
+                :y="band.yTop + 11"
+                text-anchor="end"
+                :fill="band.fill"
+                fill-opacity="0.82"
+                font-size="9.5"
+                font-weight="700"
+              >
+                {{ band.label }}
+              </text>
+            </g>
+          </template>
+
           <!-- Dose administration markers along baseline -->
           <line
             v-for="dt in visibleDoseTicks"
@@ -1080,7 +1160,7 @@ onBeforeUnmount(() => {
                 :stroke="s.color"
                 stroke-width="2.4"
               >
-                <title>实测 {{ s.name }}: {{ lab.rawText }}</title>
+                <title>{{ t.valenceChart.measuredTooltip(seriesDisplayName(s), lab.rawText) }}</title>
               </circle>
             </template>
           </template>
@@ -1121,9 +1201,24 @@ onBeforeUnmount(() => {
         <!-- "现在" Pill Badge cleanly above top gridline -->
         <g v-if="nowX !== null" :transform="`translate(${Math.min(pad.left + plotW - 24, Math.max(pad.left + 24, nowX))}, ${pad.top - 10})`">
           <rect x="-18" y="-9" width="36" height="17" rx="8.5" class="now-pill-bg" />
-          <text x="0" y="3" text-anchor="middle" class="now-pill-text">现在</text>
+          <text x="0" y="3" text-anchor="middle" class="now-pill-text">{{ t.valenceChart.nowLabel }}</text>
         </g>
       </svg>
+
+      <!-- Transparent Floating Hover / Scrub Tooltip (only visible while pointer/finger is on chart) -->
+      <div
+        v-if="hoverX !== null && hoverTimeH !== null && telemetryItems.length > 0"
+        class="hover-tooltip shape-rect"
+        :style="tooltipStyle"
+      >
+        <div class="tooltip-time">{{ formatCompactDateTime(hoverTimeH * 3_600_000) }}</div>
+        <div v-for="item in telemetryItems" :key="`tip-${item.key}`" class="tooltip-row">
+          <span class="tooltip-dot shape-circle" :style="{ backgroundColor: item.color }" />
+          <span class="tooltip-name">{{ item.name }}</span>
+          <strong class="tooltip-val">{{ fmtVal(item.displayVal) }}</strong>
+          <span class="tooltip-unit">{{ item.unit }}</span>
+        </div>
+      </div>
 
       <!-- Empty State -->
       <VlEmptyState
@@ -1131,9 +1226,9 @@ onBeforeUnmount(() => {
         shape="clover-4"
         :morph-shapes="['clover-4', 'cookie-7', 'flower', 'puffy']"
         icon="curve"
-        :title="sim.error.value || '暂无血药浓度曲线'"
-        description="添加任意用药记录后，系统将实时计算并绘制药代动力学曲线。"
-        cta-label="添加第一条用药记录"
+        :title="sim.error.value || t.valenceChart.emptyTitle"
+        :description="t.valenceChart.emptyDesc"
+        :cta-label="t.valenceChart.emptyCta"
         cta-icon="plus"
         @action="openAddDoseTab()"
       />
@@ -1144,7 +1239,7 @@ onBeforeUnmount(() => {
       v-if="preparedData.series.length > 0"
       ref="scrubberRef"
       class="vchart-scrubber shape-rect"
-      title="拖动视窗平移时间范围，拖动两侧橙色把手缩放"
+      :title="t.valenceChart.scrubberTitle"
     >
       <svg class="scrubber-svg" preserveAspectRatio="none" :viewBox="`0 0 ${Math.max(100, chartWidth - 24)} 16`">
         <path :d="scrubberPreviewPath" fill="none" stroke="var(--text-muted)" stroke-opacity="0.45" stroke-width="1.25" />
@@ -1159,27 +1254,6 @@ onBeforeUnmount(() => {
         <span class="scrubber-handle left" @pointerdown="startScrub('left', $event)" />
         <span class="scrubber-handle right" @pointerdown="startScrub('right', $event)" />
       </div>
-    </div>
-
-    <!-- Flat Pill Legend Strip -->
-    <div v-if="preparedData.series.length > 0" class="vchart-legend shape-rect">
-      <button
-        v-for="s in preparedData.series"
-        :key="s.key"
-        type="button"
-        class="legend-pill shape-pill"
-        :class="{ muted: s.hidden }"
-        @click="toggleSeries(s.key)"
-      >
-        <span class="legend-dot shape-circle" :style="{ backgroundColor: s.color }" />
-        <span class="legend-name">{{ s.zhName || s.name }}</span>
-        <span class="legend-unit">{{ s.unit }}</span>
-        <span v-if="s.hasCalibration" class="legend-cal">已校准</span>
-      </button>
-
-      <span v-if="!isMobile" class="legend-hint">
-        滚轮缩放 · 拖拽平移 · 双击重置
-      </span>
     </div>
   </section>
 </template>
@@ -1467,6 +1541,65 @@ onBeforeUnmount(() => {
 
 .vchart-stage.panning {
   cursor: grabbing;
+}
+
+.hover-tooltip {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  padding: 6px 9px;
+  min-width: 132px;
+  max-width: 220px;
+  background-color: color-mix(in srgb, var(--bg-base) 74%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--divider-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tooltip-time {
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--divider-hairline);
+  padding-bottom: 2px;
+  margin-bottom: 1px;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ui-font-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tooltip-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+}
+
+.tooltip-name {
+  font-weight: 700;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 88px;
+}
+
+.tooltip-val {
+  margin-left: auto;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.tooltip-unit {
+  color: var(--text-muted);
 }
 
 .vchart-svg {
