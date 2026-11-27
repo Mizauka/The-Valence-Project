@@ -18,6 +18,7 @@ import {
 
 export interface SubstanceSummary {
   name: string
+  zhName?: string
   groupId: string
   unit: string
   peak: number
@@ -69,6 +70,7 @@ function buildSummaries(
 
     return {
       name: r.drug_name,
+      ...(r.zh_name ? { zhName: r.zh_name } : {}),
       groupId: r.group_id,
       unit: r.display_unit || 'mg/L',
       peak,

@@ -7,8 +7,10 @@ import {
 } from '../../engine'
 import { engineRevision } from '../../services/engineStore'
 import { useSimulation } from '../../composables/useSimulation'
+import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useCalibration } from '../../composables/useCalibration'
 import { useDoseHistory } from '../../composables/useDoseHistory'
+import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
 import { formatCompactDateTime } from '../../composables/useDateTime'
@@ -33,8 +35,10 @@ const SERIES_COLOR_VARS = [
 ]
 
 const sim = useSimulation()
+const eff = useEffectSimulation()
 const { labResults } = useCalibration()
 const { doses } = useDoseHistory()
+const { allDrugs } = useDrugLibrary()
 const { isMobile, openAddDoseTab } = useWorkbench()
 const toast = useToast()
 
@@ -42,7 +46,7 @@ const chartHostRef = ref<HTMLElement | null>(null)
 const scrubberRef = ref<HTMLElement | null>(null)
 
 const chartWidth = ref(720)
-const chartHeight = ref(340)
+const chartHeight = ref(240)
 const timeWindow = ref<TimeWindow>('week')
 const hiddenSeries = ref<Set<string>>(new Set())
 const exportMenuOpen = ref(false)
@@ -72,8 +76,8 @@ let resizeObserver: ResizeObserver | null = null
 
 const pad = computed(() =>
   isMobile.value
-    ? { left: 46, right: 14, top: 28, bottom: 28 }
-    : { left: 56, right: 20, top: 30, bottom: 30 },
+    ? { left: 48, right: 12, top: 26, bottom: 24 }
+    : { left: 58, right: 18, top: 26, bottom: 26 },
 )
 
 const plotW = computed(() => Math.max(120, chartWidth.value - pad.value.left - pad.value.right))
@@ -172,6 +176,7 @@ function niceCeil(val: number): number {
 interface PreparedSeries {
   key: string
   name: string
+  zhName?: string
   groupId: string
   color: string
   unit: string
@@ -275,6 +280,7 @@ const preparedData = computed(() => {
     return {
       key: r.drug_name,
       name: r.drug_name,
+      ...(r.zh_name ? { zhName: r.zh_name } : {}),
       groupId: r.group_id,
       color,
       unit: pick.unit,
@@ -499,10 +505,13 @@ const nowX = computed(() => {
 
 const visibleDoseTicks = computed(() => {
   const [minH, maxH] = viewRange.value
+  const drugMap = new Map(allDrugs.value.map(dr => [dr.drug_id, dr]))
   const out: Array<{ id: string; x: number; label: string }> = []
   let lastX = -Infinity
   for (const d of doses.value) {
     if (d.time_h < minH || d.time_h > maxH) continue
+    const drug = drugMap.get(d.drug_id)
+    if (drug && (drug.tracked_only || drug.model_type === 'tracked_only')) continue
     const x = mapX(d.time_h)
     // Skip visually overlapping ticks (< 3px apart) so 1,600 doses never bloat SVG DOM
     if (x - lastX < 3) continue
@@ -533,7 +542,7 @@ const telemetryItems = computed(() => {
       const displayVal = calVal ?? rawVal
       return {
         key: s.key,
-        name: s.name,
+        name: s.zhName || s.name,
         color: s.color,
         unit: s.unit,
         rawVal,
@@ -571,7 +580,7 @@ const scrubberPreviewPath = computed(() => {
   const arr = first.calibrated ?? first.raw
   const peak = Math.max(arrayMax(arr), 1e-6)
   const w = Math.max(100, chartWidth.value - 24)
-  const h = 22
+  const h = 16
   const stride = Math.max(1, Math.floor(first.timeH.length / 180))
   let d = ''
   for (let i = 0; i < first.timeH.length; i += stride) {
@@ -790,7 +799,7 @@ function exportSeries(format: 'json' | 'csv' | 'txt') {
     const lines = [`Valence 血药浓度模拟摘要 (${new Date().toLocaleString()})`, '']
     for (const s of sim.summaries.value) {
       lines.push(
-        `[${s.name}] 当前估算: ${s.current.toFixed(2)} ${s.unit} | 峰值: ${s.peak.toFixed(2)} ${s.unit} (${formatCompactDateTime(s.peakTimeH * 3_600_000)})` +
+        `[${s.zhName || s.name}] 当前估算: ${s.current.toFixed(2)} ${s.unit} | 峰值: ${s.peak.toFixed(2)} ${s.unit} (${formatCompactDateTime(s.peakTimeH * 3_600_000)})` +
           (s.calibratedCurrent !== null ? ` | 校准当前: ${s.calibratedCurrent.toFixed(2)} ${s.unit}` : ''),
       )
     }
@@ -838,13 +847,16 @@ onBeforeUnmount(() => {
   <section class="vchart-root shape-rect" data-chart-interactive>
     <!-- Top Control Strip -->
     <div class="vchart-toolbar shape-rect">
-      <VlSegmentedControl
-        v-model="timeWindow"
-        :options="windowOptions"
-        size="md"
-        surface="activity"
-        aria-label="时间范围"
-      />
+      <div class="toolbar-left">
+        <span v-if="eff.hasEffectDoses.value" class="kind-chip shape-pill">PK 浓度</span>
+        <VlSegmentedControl
+          v-model="timeWindow"
+          :options="windowOptions"
+          size="md"
+          surface="activity"
+          aria-label="时间范围"
+        />
+      </div>
 
       <div class="toolbar-right">
         <button
@@ -940,11 +952,12 @@ onBeforeUnmount(() => {
           </clipPath>
         </defs>
 
-        <!-- Y-Axis Unit Header (cleanly placed, never clipped!) -->
+        <!-- Y-Axis Unit Header -->
         <text
           v-if="preparedData.anchorUnit"
-          :x="pad.left"
-          y="16"
+          :x="pad.left - 8"
+          y="14"
+          text-anchor="end"
           class="axis-unit-text"
         >
           {{ preparedData.anchorUnit }}
@@ -1133,7 +1146,7 @@ onBeforeUnmount(() => {
       class="vchart-scrubber shape-rect"
       title="拖动视窗平移时间范围，拖动两侧橙色把手缩放"
     >
-      <svg class="scrubber-svg" preserveAspectRatio="none" :viewBox="`0 0 ${Math.max(100, chartWidth - 24)} 22`">
+      <svg class="scrubber-svg" preserveAspectRatio="none" :viewBox="`0 0 ${Math.max(100, chartWidth - 24)} 16`">
         <path :d="scrubberPreviewPath" fill="none" stroke="var(--text-muted)" stroke-opacity="0.45" stroke-width="1.25" />
       </svg>
 
@@ -1159,13 +1172,13 @@ onBeforeUnmount(() => {
         @click="toggleSeries(s.key)"
       >
         <span class="legend-dot shape-circle" :style="{ backgroundColor: s.color }" />
-        <span class="legend-name">{{ s.name }}</span>
+        <span class="legend-name">{{ s.zhName || s.name }}</span>
         <span class="legend-unit">{{ s.unit }}</span>
         <span v-if="s.hasCalibration" class="legend-cal">已校准</span>
       </button>
 
-      <span class="legend-hint">
-        {{ isMobile ? '滑动查看数值 · 双指缩放' : '滚轮缩放 · 拖拽平移 · 双击重置' }}
+      <span v-if="!isMobile" class="legend-hint">
+        滚轮缩放 · 拖拽平移 · 双击重置
       </span>
     </div>
   </section>
@@ -1182,14 +1195,34 @@ onBeforeUnmount(() => {
 }
 
 .vchart-toolbar {
-  min-height: 44px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px var(--pane-pad);
+  gap: 6px;
+  padding: 5px var(--pane-pad);
   border-bottom: 1px solid var(--divider-hairline);
   flex-wrap: wrap;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kind-chip {
+  height: 24px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--ui-font-xs);
+  font-weight: 800;
+  background-color: var(--accent-primary-soft);
+  color: var(--accent-primary-text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .toolbar-right {
@@ -1282,27 +1315,31 @@ onBeforeUnmount(() => {
 
 /* Telemetry Readout Strip */
 .telemetry-bar {
-  min-height: 34px;
+  min-height: 32px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px var(--pane-pad);
+  gap: 8px;
+  padding: 5px var(--pane-pad);
   background-color: var(--bg-activity);
   border-bottom: 1px solid var(--divider-hairline);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .telemetry-time {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
   height: 22px;
-  padding: 0 10px;
+  min-width: 96px;
+  padding: 0 8px;
   font-size: var(--ui-font-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   background-color: var(--bg-elevated);
   color: var(--text-secondary);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -1315,6 +1352,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   background-color: var(--accent-secondary);
+  flex-shrink: 0;
 }
 
 .telemetry-time.scrubbing .telemetry-dot {
@@ -1324,16 +1362,27 @@ onBeforeUnmount(() => {
 .telemetry-values {
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.telemetry-values::-webkit-scrollbar {
+  display: none;
 }
 
 .telemetry-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  min-width: 134px;
   font-size: var(--ui-font-md);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .item-dot {
@@ -1345,16 +1394,22 @@ onBeforeUnmount(() => {
 .item-name {
   font-weight: 700;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .item-num {
+  display: inline-block;
+  min-width: 46px;
+  text-align: right;
   font-weight: 800;
   color: var(--text-primary);
 }
 
 .item-unit {
+  min-width: 36px;
   font-size: var(--ui-font-sm);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .item-cal-tag {
@@ -1363,18 +1418,42 @@ onBeforeUnmount(() => {
   padding: 1px 6px;
   background-color: var(--accent-secondary-soft);
   color: var(--accent-secondary-text);
+  white-space: nowrap;
 }
 
 .item-ci {
+  display: inline-block;
+  min-width: 90px;
   font-size: var(--ui-font-xs);
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .telemetry-time {
+    min-width: 86px;
+    padding: 0 6px;
+  }
+
+  .telemetry-values {
+    gap: 8px;
+  }
+
+  .telemetry-item {
+    min-width: 122px;
+    font-size: var(--ui-font-sm);
+  }
+
+  .item-num {
+    min-width: 40px;
+  }
 }
 
 /* Plot Stage */
 .vchart-stage {
   position: relative;
   width: 100%;
-  height: 340px;
+  height: 240px;
   background-color: var(--bg-base);
   cursor: crosshair;
   touch-action: none;
@@ -1382,7 +1461,7 @@ onBeforeUnmount(() => {
 }
 
 .vchart-stage.mobile {
-  height: 270px;
+  height: 184px;
   touch-action: pan-y;
 }
 
@@ -1506,7 +1585,7 @@ onBeforeUnmount(() => {
 /* Minimal Flat Scrubber */
 .vchart-scrubber {
   position: relative;
-  height: 28px;
+  height: 20px;
   margin: 0 var(--pane-pad);
   background-color: var(--bg-activity);
   border-top: 1px solid var(--divider-hairline);
@@ -1517,9 +1596,9 @@ onBeforeUnmount(() => {
 
 .scrubber-svg {
   position: absolute;
-  inset: 3px 0;
+  inset: 2px 0;
   width: 100%;
-  height: 22px;
+  height: 16px;
   pointer-events: none;
 }
 
@@ -1562,7 +1641,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px var(--pane-pad);
+  padding: 5px var(--pane-pad);
   flex-wrap: wrap;
 }
 

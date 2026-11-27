@@ -1,23 +1,43 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ValenceChart from '../chart/ValenceChart.vue'
+import EffectChart from '../chart/EffectChart.vue'
 import { useSimulation } from '../../composables/useSimulation'
+import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { formatConcentration, formatDoseAmount, formatRouteLabel } from '../../engine'
 import { formatCompactDateTime } from '../../composables/useDateTime'
 
 const sim = useSimulation()
+const eff = useEffectSimulation()
 const { doses } = useDoseHistory()
 const { isMobile, openDoseInspector } = useWorkbench()
 
+const hasEffects = computed(() => eff.hasEffectDoses.value)
+const showPkSection = computed(() => !hasEffects.value || sim.rawResults.value.length > 0)
+
 const summaryTiles = computed(() =>
   sim.summaries.value.map(s => ({
-    name: s.name,
+    key: s.name,
+    name: s.zhName || s.name,
     hasCalibration: s.hasCalibration,
     currentText: formatConcentration(s.calibratedCurrent ?? s.current, s.unit),
     peakText: formatConcentration(s.calibratedPeak ?? s.peak, s.unit),
     peakTime: formatCompactDateTime(s.peakTimeH * 3_600_000),
+  })),
+)
+
+const effectTiles = computed(() =>
+  eff.effectSummaries.value.map(s => ({
+    drugId: s.drugId,
+    name: s.zhName || s.name,
+    phaseLabel: s.phaseLabel,
+    phase: s.phase,
+    currentPct: Math.round(s.currentIntensity * 100),
+    peakPct: Math.round(s.peakIntensity * 100),
+    peakTime: formatCompactDateTime(s.peakTimeH * 3_600_000),
+    overTime: formatCompactDateTime(s.overTimeH * 3_600_000),
   })),
 )
 
@@ -28,28 +48,55 @@ const recentDoses = computed(() =>
 
 <template>
   <div class="curve-workspace">
-    <!-- Custom Flat Geometric SVG Chart -->
-    <ValenceChart />
+    <!-- 1. HRT / PK Blood Concentration Chart FIRST -->
+    <template v-if="showPkSection">
+      <ValenceChart />
 
-    <!-- Flat KPI Summary Strip -->
-    <section v-if="summaryTiles.length" class="kpi-grid">
-      <div v-for="(tile, idx) in summaryTiles" :key="tile.name" class="kpi-tile shape-rect">
-        <span
-          class="kpi-accent shape-rect"
-          :style="{ backgroundColor: idx % 2 === 0 ? 'var(--accent-primary)' : 'var(--accent-secondary)' }"
-        />
-        <div class="kpi-head">
-          <span class="kpi-name">{{ tile.name }}</span>
-          <span v-if="tile.hasCalibration" class="kpi-badge shape-pill">已校准</span>
+      <section v-if="summaryTiles.length" class="kpi-grid">
+        <div v-for="(tile, idx) in summaryTiles" :key="tile.key" class="kpi-tile shape-rect">
+          <span
+            class="kpi-accent shape-rect"
+            :style="{ backgroundColor: idx % 2 === 0 ? 'var(--accent-primary)' : 'var(--accent-secondary)' }"
+          />
+          <div class="kpi-top">
+            <div class="kpi-title-wrap">
+              <span class="kpi-name">{{ tile.name }}</span>
+              <span v-if="tile.hasCalibration" class="kpi-badge shape-pill">已校准</span>
+            </div>
+            <strong class="kpi-value">{{ tile.currentText }}</strong>
+          </div>
+          <div class="kpi-sub">
+            峰值 {{ tile.peakText }} · {{ tile.peakTime }}
+          </div>
         </div>
-        <div class="kpi-value">{{ tile.currentText }}</div>
-        <div class="kpi-sub">
-          当前估算 · 峰值 {{ tile.peakText }} ({{ tile.peakTime }})
-        </div>
-      </div>
-    </section>
+      </section>
+    </template>
 
-    <!-- Mobile Quick Recent Doses Strip (no duplicate + button; tap row to edit) -->
+    <!-- 2. Journal / `journal`-Tagged Subjective Perceived Effect Curve SECOND -->
+    <template v-if="hasEffects">
+      <EffectChart />
+
+      <section v-if="effectTiles.length" class="kpi-grid">
+        <div v-for="tile in effectTiles" :key="tile.drugId" class="kpi-tile shape-rect">
+          <span
+            class="kpi-accent shape-rect"
+            style="background-color: var(--accent-secondary)"
+          />
+          <div class="kpi-top">
+            <div class="kpi-title-wrap">
+              <span class="kpi-name">{{ tile.name }}</span>
+              <span class="kpi-badge effect shape-pill" :data-phase="tile.phase">{{ tile.phaseLabel }}</span>
+            </div>
+            <strong class="kpi-value">{{ tile.currentPct }}%</strong>
+          </div>
+          <div class="kpi-sub">
+            峰值 {{ tile.peakPct }}% ({{ tile.peakTime }}) · 消退 {{ tile.overTime }}
+          </div>
+        </div>
+      </section>
+    </template>
+
+    <!-- Mobile Quick Recent Doses Strip -->
     <section v-if="isMobile && recentDoses.length" class="recent-section shape-rect">
       <div class="recent-header">
         <span class="recent-title">近期用药</span>
@@ -79,23 +126,23 @@ const recentDoses = computed(() =>
 .curve-workspace {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .kpi-tile {
   position: relative;
-  padding: 12px 14px 12px 16px;
+  padding: 9px 12px 9px 14px;
   background-color: var(--bg-surface);
   border: 1px solid var(--divider-hairline);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .kpi-accent {
@@ -106,33 +153,51 @@ const recentDoses = computed(() =>
   width: 4px;
 }
 
-.kpi-head {
+.kpi-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+}
+
+.kpi-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .kpi-name {
   font-size: var(--ui-font-md);
   font-weight: 800;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kpi-badge {
   font-size: var(--ui-font-xs);
   font-weight: 700;
-  padding: 1px 8px;
+  padding: 1px 7px;
   background-color: var(--accent-secondary-soft);
   color: var(--accent-secondary-text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.kpi-badge.effect[data-phase='peak'] {
+  background-color: var(--accent-primary-soft);
+  color: var(--accent-primary-text);
 }
 
 .kpi-value {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .kpi-sub {
@@ -147,7 +212,7 @@ const recentDoses = computed(() =>
 }
 
 .recent-header {
-  height: 36px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -177,7 +242,7 @@ const recentDoses = computed(() =>
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-top: 1px solid var(--divider-hairline);
   text-align: left;
 }
