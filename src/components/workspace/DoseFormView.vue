@@ -34,7 +34,14 @@ withDefaults(
 const { allDrugs } = useDrugLibrary()
 const { createDose } = useDoseHistory()
 const { plans } = usePlan()
-const { addDosePresetDrugId, addDosePresetPlanId, closeTab, openCurveTab, isMobile } = useWorkbench()
+const {
+  addDosePresetDrugId,
+  addDosePresetPlanId,
+  addDoseOpenNonce,
+  closeTab,
+  openCurveTab,
+  isMobile,
+} = useWorkbench()
 const toast = useToast()
 
 const sourceOptions: SegmentOption<'all' | DrugSource>[] = [
@@ -106,7 +113,14 @@ function clearPlanPreset() {
 }
 
 watch(
-  [allDrugs, addDosePresetDrugId],
+  addDoseOpenNonce,
+  () => {
+    dateTime.value = toLocalDateTimeInput()
+  },
+)
+
+watch(
+  [allDrugs, addDosePresetDrugId, addDoseOpenNonce],
   ([drugs, presetId]) => {
     if (presetId && drugs.length > 0) {
       const match = drugs.find(d => d.drug_id === presetId)
@@ -357,8 +371,8 @@ async function handleSavePlanPreset() {
             >
               <span class="pick-bar shape-rect" />
               <span class="pick-name">
-                {{ drug.name }}
-                <small v-if="drug.zh_name && drug.zh_name !== drug.name" class="pick-zh"> · {{ drug.zh_name }}</small>
+                {{ drug.zh_name || drug.name }}
+                <small v-if="drug.zh_name && drug.zh_name !== drug.name" class="pick-zh"> · {{ drug.name }}</small>
               </span>
               <span v-if="drug.group_id || drug.category" class="pick-group shape-pill">{{ drug.group_id || drug.category }}</span>
               <span class="pick-unit">{{ drug.dose_unit }}</span>
@@ -451,8 +465,8 @@ async function handleSavePlanPreset() {
           <div class="selected-banner shape-rect">
             <div class="sel-meta">
               <strong class="sel-name">
-                {{ selectedDrug.name }}
-                <small v-if="selectedDrug.zh_name && selectedDrug.zh_name !== selectedDrug.name" class="pick-zh"> · {{ selectedDrug.zh_name }}</small>
+                {{ selectedDrug.zh_name || selectedDrug.name }}
+                <small v-if="selectedDrug.zh_name && selectedDrug.zh_name !== selectedDrug.name" class="pick-zh"> · {{ selectedDrug.name }}</small>
               </strong>
               <span class="sel-sub">{{ selectedDrug.group_id ? `曲线分组：${selectedDrug.group_id}` : selectedDrug.drug_id }}</span>
             </div>

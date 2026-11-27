@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import {
   VlPushDrawer,
   VlSnapPager,
@@ -22,6 +22,7 @@ import PlanListPanel from './components/panels/PlanListPanel.vue'
 import SettingsPanel from './components/panels/SettingsPanel.vue'
 import RightPanel from './components/panels/RightPanel.vue'
 import CenterWorkspace from './components/workspace/CenterWorkspace.vue'
+import CreditsView from './components/workspace/CreditsView.vue'
 import CurveWorkspace from './components/workspace/CurveWorkspace.vue'
 import { useThemeMode } from './composables/useThemeMode'
 import {
@@ -50,6 +51,7 @@ const {
   mobileDrawerOpen,
   mobileDrawerSection,
   mobileSheet,
+  mobileDockDetent,
   dualSideRatio,
   leftWidth,
   rightWidth,
@@ -62,6 +64,7 @@ const {
   toggleLeftPanel,
   toggleRightPanel,
   setMobileDrawerOpen,
+  setMobileDockDetent,
   closeMobileSheet,
 } = useWorkbench()
 
@@ -76,8 +79,17 @@ const mobileDockDirection = computed<'next' | 'prev'>(() =>
 )
 
 // Preset 3 (Vertical): Directional slide + fade when switching mobile push-drawer sidebar views
+const drawerSectionOrder = ['library', 'credits', 'settings']
+const mobileDrawerDir = ref<'next' | 'prev'>('next')
+watch(mobileDrawerSection, (next, prev) => {
+  const fromIdx = drawerSectionOrder.indexOf(prev)
+  const toIdx = drawerSectionOrder.indexOf(next)
+  if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+    mobileDrawerDir.value = toIdx > fromIdx ? 'next' : 'prev'
+  }
+})
 const mobileDrawerTransitionName = computed(() =>
-  mobileDrawerSection.value === 'settings' ? 'vl-slide-fade-v-next' : 'vl-slide-fade-v-prev',
+  mobileDrawerDir.value === 'next' ? 'vl-slide-fade-v-next' : 'vl-slide-fade-v-prev',
 )
 
 const mobileDrawerWidth = computed(() =>
@@ -91,6 +103,7 @@ function handleKeydown(e: KeyboardEvent) {
     else toggleLeftPanel()
   } else if (e.key === 'Escape' && isMobile.value) {
     if (mobileSheet.value) closeMobileSheet()
+    else if (mobileDockDetent.value !== 'docked') setMobileDockDetent('docked')
     else if (mobileDrawerOpen.value) setMobileDrawerOpen(false)
   }
 }
@@ -136,9 +149,9 @@ onBeforeUnmount(() => {
   <VlPushDrawer
     v-if="isMobile"
     :open="mobileDrawerOpen"
-    :disabled="mobileSheet !== null"
+    :disabled="mobileSheet !== null || mobileDockDetent !== 'docked'"
     :drawer-width="mobileDrawerWidth"
-    aria-label="物质库与设置侧边栏"
+    aria-label="物质库、鸣谢与设置侧边栏"
     @update:open="setMobileDrawerOpen"
   >
     <template #drawer>
@@ -146,6 +159,7 @@ onBeforeUnmount(() => {
       <div class="mobile-drawer-content shape-rect">
         <Transition :name="mobileDrawerTransitionName" mode="out-in">
           <DrugLibraryPanel v-if="mobileDrawerSection === 'library'" key="drawer-library" />
+          <CreditsView v-else-if="mobileDrawerSection === 'credits'" key="drawer-credits" in-sidebar />
           <SettingsPanel v-else key="drawer-settings" />
         </Transition>
       </div>
@@ -157,7 +171,7 @@ onBeforeUnmount(() => {
       引擎初始化失败：{{ error }}
     </div>
 
-    <!-- Animated 3-Tab Content Stage (2-Slot 120Hz Native Scroll Transition on Touch) -->
+    <!-- Animated 3-Tab Content Stage -->
     <div class="mobile-content-stage shape-rect">
       <VlSnapPager
         :model-value="mobileTab"
@@ -305,6 +319,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   overflow: hidden;
   background-color: var(--bg-base);
+  --list-bottom-pad: calc(144px + var(--vl-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .mobile-tab-view {
@@ -321,7 +336,7 @@ onBeforeUnmount(() => {
 }
 
 .mobile-tab-pad {
-  padding: 12px 12px 108px 12px;
+  padding: 12px 12px calc(144px + var(--vl-safe-bottom, env(safe-area-inset-bottom, 0px))) 12px;
 }
 
 .mobile-sub-switcher {

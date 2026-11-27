@@ -12,6 +12,7 @@ function tabIcon(kind: WorkspaceTabKind): IconName {
     case 'drug-detail': return 'flask'
     case 'plan-editor': return 'calendar'
     case 'custom-drug': return 'edit'
+    case 'credits': return 'book'
   }
 }
 

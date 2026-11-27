@@ -6,6 +6,7 @@ import DoseFormView from './DoseFormView.vue'
 import DrugDetailView from './DrugDetailView.vue'
 import PlanEditorView from './PlanEditorView.vue'
 import CustomDrugView from './CustomDrugView.vue'
+import CreditsView from './CreditsView.vue'
 
 const { activeTab, isMobile } = useWorkbench()
 </script>
@@ -22,6 +23,7 @@ const { activeTab, isMobile } = useWorkbench()
           :drug-id="activeTab.drugId || ''"
         />
         <PlanEditorView v-else-if="activeTab.kind === 'plan-editor'" key="plan-editor" />
+        <CreditsView v-else-if="activeTab.kind === 'credits'" key="credits" />
         <CustomDrugView v-else key="custom-drug" />
       </Transition>
     </div>

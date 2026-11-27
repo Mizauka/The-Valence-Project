@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { VlActivityBar, type ActivityBarItem } from '@valance-ui/vue'
-import { useWorkbench } from '../../composables/useWorkbench'
+import {
+  useWorkbench,
+  type ActivitySection,
+  type MobileDrawerSection,
+} from '../../composables/useWorkbench'
 
 const {
   isMobile,
@@ -50,33 +54,36 @@ const topItems = computed<ActivityBarItem[]>(() => {
 })
 
 const bottomItems = computed<ActivityBarItem[]>(() => {
-  if (isMobile.value) {
-    return [
-      {
-        id: 'settings',
-        icon: 'settings',
-        label: '外观与数据设置',
-        title: '外观与数据设置',
-        active: mobileDrawerSection.value === 'settings',
-      },
-    ]
-  }
+  const creditsActive = isMobile.value
+    ? mobileDrawerSection.value === 'credits'
+    : leftShown.value && activitySection.value === 'credits'
+  const settingsActive = isMobile.value
+    ? mobileDrawerSection.value === 'settings'
+    : leftShown.value && activitySection.value === 'settings'
+
   return [
+    {
+      id: 'credits',
+      icon: 'heart',
+      label: '鸣谢与开源引用',
+      title: '鸣谢与开源引用',
+      active: creditsActive,
+    },
     {
       id: 'settings',
       icon: 'settings',
       label: '外观与数据设置',
       title: '外观与数据设置',
-      active: leftShown.value && activitySection.value === 'settings',
+      active: settingsActive,
     },
   ]
 })
 
 function handleSelect(item: ActivityBarItem) {
   if (isMobile.value) {
-    setMobileDrawerSection(item.id as 'library' | 'settings')
+    setMobileDrawerSection(item.id as MobileDrawerSection)
   } else {
-    setActivitySection(item.id as 'history' | 'library' | 'plans' | 'settings')
+    setActivitySection(item.id as ActivitySection)
   }
 }
 </script>

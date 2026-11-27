@@ -42,3 +42,16 @@ pnpm build        # 类型检查并构建生产产物
 ```
 
 GitHub Actions（`.github/workflows/deploy.yml`）会自动并行检出 `Mizauka/ValanceUI`、先编译 `@valance-ui/vue`，再执行测试与 Pages 发布。
+
+## 鸣谢与参考引用
+
+- **药物数据与药代/药效模型参考**：
+  - [`hrt.mahiro.uk`](https://hrt.mahiro.uk/) — 雌二醇/抗雄（CPA / BICA）/睾酮分子量与药代参数模型参考（二相储库级联、E1-S 三室池、舌下双路径、凝胶部位差异、贴片 FIFO 零级配对与异速体重缩放）
+  - [`Oyama Journal (journal.mahiro.uk)`](https://journal.mahiro.uk/) — 3,041 种物质数据库、中文译名/别名、主观作用时间轴、分段三次 Bézier「主观药效感知曲线」及 Widmark 乙醇零级消除参考
+  - [`Transfeminine Science`](https://transfemscience.org/) — 雌激素临床药代动力学综述与群体模型参数
+  - **公开药理学来源**：PsychonautWiki · TripSit Factsheets · Wikipedia Pharmacology · Wikidata（Oyama Journal 词条上游来源）
+- **使用的开源软件**：
+  - [`Vue 3`](https://vuejs.org/)（MIT）
+  - [`@valance-ui/vue`](https://github.com/Mizauka/ValanceUI)（扁平几何设计系统与组件库）
+  - [`Vite`](https://vite.dev/)（MIT） · `TypeScript`（Apache-2.0） · `vue-tsc` · [`Vitest`](https://vitest.dev/)（MIT）
+

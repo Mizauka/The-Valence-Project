@@ -147,8 +147,15 @@ function handlePickDrug(drug: DrugRecord) {
                     <span class="active-bar shape-rect" />
                     <VlIcon name="pill" :size="13" class="drug-icon" />
                     <span class="row-label">
-                      {{ drug.name }}
-                      <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="zh-sub"> · {{ drug.zh_name }}</span>
+                      {{ drug.zh_name || drug.name }}
+                      <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="zh-sub"> · {{ drug.name }}</span>
+                    </span>
+                    <span
+                      v-for="t in (drug.tags ?? []).slice(0, 1)"
+                      :key="t"
+                      class="group-tag journal-tag shape-pill"
+                    >
+                      {{ t }}
                     </span>
                     <span v-if="drug.group_id || drug.category" class="group-tag shape-pill">{{ drug.group_id || drug.category }}</span>
                     <span class="unit-meta">{{ drug.dose_unit }}</span>
@@ -390,6 +397,11 @@ function handlePickDrug(drug: DrugRecord) {
   padding: 1px 6px;
   background-color: var(--bg-chip);
   color: var(--text-secondary);
+}
+
+.group-tag.journal-tag {
+  background-color: var(--accent-secondary-soft);
+  color: var(--accent-secondary-text);
 }
 
 .unit-meta {

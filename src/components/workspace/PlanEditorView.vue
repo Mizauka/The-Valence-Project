@@ -77,7 +77,7 @@ function addItem() {
 
   const item: PlanDose = {
     drug_id: selectedDrug.value.drug_id,
-    drugName: selectedDrug.value.name,
+    drugName: selectedDrug.value.zh_name || selectedDrug.value.name,
     dose_amount: amt,
     dose_unit: activeUnit.value,
     route: doseRoute.value,
@@ -243,7 +243,7 @@ function handleCancel() {
                 @click="pickDrug(drug)"
               >
                 <span class="mini-row-bar shape-rect" />
-                <span class="mini-drug-name">{{ drug.name }}</span>
+                <span class="mini-drug-name">{{ drug.zh_name || drug.name }}</span>
                 <small class="mini-drug-unit">{{ drug.dose_unit }}</small>
               </button>
             </div>

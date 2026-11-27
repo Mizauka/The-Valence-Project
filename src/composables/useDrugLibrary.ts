@@ -36,6 +36,7 @@ function getSearchBlob(d: DrugRecord): string {
       d.drug_id,
       d.group_id || '',
       d.category || '',
+      d.tags ? d.tags.join('\0') : '',
       d.aliases ? d.aliases.join('\0') : '',
     ]
       .join('\0')

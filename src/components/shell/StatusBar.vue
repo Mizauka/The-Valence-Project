@@ -5,12 +5,14 @@ import { useThemeMode } from '../../composables/useThemeMode'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { useCalibration } from '../../composables/useCalibration'
 import { useSimulation } from '../../composables/useSimulation'
+import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useSettingsData } from '../../composables/useSettingsData'
 
 const { themePreference, resolvedTheme, activeLightBgHex, activeDarkBgHex } = useThemeMode()
 const { doses } = useDoseHistory()
 const { model, labCount } = useCalibration()
 const sim = useSimulation()
+const eff = useEffectSimulation()
 const { weight } = useSettingsData()
 
 const themeStatusLabel = computed(() => {
@@ -27,7 +29,15 @@ const themeStatusLabel = computed(() => {
       </span>
 
       <span class="status-item">
-        {{ sim.rawResults.value.length }} 条曲线
+        <template v-if="eff.hasEffectDoses.value && sim.rawResults.value.length > 0">
+          {{ sim.rawResults.value.length }} PK · {{ eff.effectSeries.value.length }} 药效
+        </template>
+        <template v-else-if="eff.hasEffectDoses.value">
+          {{ eff.effectSeries.value.length }} 条药效曲线
+        </template>
+        <template v-else>
+          {{ sim.rawResults.value.length }} 条曲线
+        </template>
       </span>
 
       <span class="status-item muted">

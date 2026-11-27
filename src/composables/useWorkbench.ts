@@ -1,14 +1,16 @@
 import { ref, computed } from 'vue'
+import type { DockSheetDetent } from '@valance-ui/vue'
 import type { DrugRecord, LabResult } from '../engine'
 
-export type ActivitySection = 'history' | 'library' | 'plans' | 'settings'
+export type ActivitySection = 'history' | 'library' | 'plans' | 'credits' | 'settings'
 export type RightPanelTab = 'calibration' | 'inspector'
 export type ViewportTier = 'phone' | 'dual' | 'desktop'
 export type DualActiveSide = 'left' | 'right' | 'none'
 
 export type MobileTab = 'curve' | 'records' | 'calibration'
 export type MobileRecordsSubTab = 'history' | 'plans'
-export type MobileDrawerSection = 'library' | 'settings'
+export type MobileDrawerSection = 'library' | 'credits' | 'settings'
+export type MobileDockDetent = DockSheetDetent
 export type MobileSheetKind =
   | 'add-dose'
   | 'edit-dose'
@@ -16,6 +18,7 @@ export type MobileSheetKind =
   | 'drug-detail'
   | 'plan-editor'
   | 'custom-drug'
+  | 'credits'
 
 export interface MobileSheetState {
   kind: MobileSheetKind
@@ -23,7 +26,7 @@ export interface MobileSheetState {
   drugId?: string
 }
 
-export type WorkspaceTabKind = 'curve' | 'add-dose' | 'drug-detail' | 'plan-editor' | 'custom-drug'
+export type WorkspaceTabKind = 'curve' | 'add-dose' | 'drug-detail' | 'plan-editor' | 'custom-drug' | 'credits'
 
 export interface WorkspaceTab {
   id: string
@@ -91,13 +94,15 @@ const isPhone = isMobile
 const isDual = computed(() => viewportTier.value === 'dual')
 const isDesktop = computed(() => viewportTier.value === 'desktop')
 
-// Mobile navigation state (3-item Floating Dock + Left Push-Drawer + Bottom Action Sheet)
+// Mobile navigation state (2-in-1 Floating Dock + Left Push-Drawer + Bottom Action Sheet)
 const mobileTab = ref<MobileTab>('curve')
 const mobileTabDirection = ref<'left' | 'right'>('left')
 const mobileRecordsSubTab = ref<MobileRecordsSubTab>('history')
 const mobileDrawerOpen = ref(false)
 const mobileDrawerSection = ref<MobileDrawerSection>('library')
 const mobileSheet = ref<MobileSheetState | null>(null)
+const mobileDockDetent = ref<MobileDockDetent>('docked')
+const addDoseOpenNonce = ref(0)
 
 // Dual-pane ([1|2] <-> [2|3]) state: shares one complementary side ratio
 // e.g. 1=30%, 2=70% -> switch to 2-3 -> 2=70%, 3=30%
@@ -197,6 +202,7 @@ function ensureHydrated() {
       parsed.activitySection === 'history' ||
       parsed.activitySection === 'library' ||
       parsed.activitySection === 'plans' ||
+      parsed.activitySection === 'credits' ||
       parsed.activitySection === 'settings'
     ) {
       activitySection.value = parsed.activitySection
@@ -235,6 +241,9 @@ export function useWorkbench() {
   function closeTab(id: string) {
     if (isMobile.value) {
       mobileSheet.value = null
+      if (id === 'add-dose') {
+        mobileDockDetent.value = 'docked'
+      }
       return
     }
     const idx = openTabs.value.findIndex(t => t.id === id)
@@ -261,6 +270,14 @@ export function useWorkbench() {
     }
     mobileDrawerOpen.value = false
     mobileSheet.value = null
+    mobileDockDetent.value = 'docked'
+  }
+
+  function setMobileDockDetent(detent: MobileDockDetent) {
+    mobileDockDetent.value = detent
+    if (detent !== 'docked' && mobileSheet.value !== null) {
+      mobileSheet.value = null
+    }
   }
 
   function setMobileDrawerOpen(open: boolean) {
@@ -283,6 +300,7 @@ export function useWorkbench() {
     if (isMobile.value) {
       mobileSheet.value = null
       mobileDrawerOpen.value = false
+      mobileDockDetent.value = 'docked'
       if (mobileTab.value !== 'curve') {
         mobileTabDirection.value = 'right'
         mobileTab.value = 'curve'
@@ -297,7 +315,9 @@ export function useWorkbench() {
     addDosePresetPlanId.value = presetPlanId ?? null
     if (isMobile.value) {
       mobileDrawerOpen.value = false
-      mobileSheet.value = { kind: 'add-dose', title: '记录用药' }
+      mobileSheet.value = null
+      addDoseOpenNonce.value += 1
+      mobileDockDetent.value = mobileDockDetent.value === 'full' ? 'full' : 'half'
       return
     }
     openOrFocusTab({
@@ -369,6 +389,20 @@ export function useWorkbench() {
       kind: 'custom-drug',
       title,
       subtitle: 'CUSTOM',
+    })
+  }
+
+  function openCreditsTab() {
+    if (isMobile.value) {
+      mobileDrawerOpen.value = false
+      mobileSheet.value = { kind: 'credits', title: '鸣谢与开源引用' }
+      return
+    }
+    openOrFocusTab({
+      id: 'credits',
+      kind: 'credits',
+      title: '鸣谢与引用',
+      subtitle: 'CREDITS',
     })
   }
 
@@ -479,6 +513,8 @@ export function useWorkbench() {
     mobileDrawerOpen,
     mobileDrawerSection,
     mobileSheet,
+    mobileDockDetent,
+    addDoseOpenNonce,
     mobileSubView: mobileSheet,
     dualSide,
     dualSideRatio,
@@ -503,6 +539,7 @@ export function useWorkbench() {
     closeTab,
     closeOtherTabs,
     setMobileTab,
+    setMobileDockDetent,
     setMobileDrawerOpen,
     toggleMobileDrawer,
     setMobileDrawerSection,
@@ -514,6 +551,7 @@ export function useWorkbench() {
     openDrugDetailTab,
     openPlanEditorTab,
     openCustomDrugTab,
+    openCreditsTab,
     openDoseInspector,
     setActivitySection,
     toggleLeftPanel,

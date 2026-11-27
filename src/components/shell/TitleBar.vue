@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { VlTitleBar, VlIcon } from '@valance-ui/vue'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useSimulation } from '../../composables/useSimulation'
+import { useEffectSimulation } from '../../composables/useEffectSimulation'
 import { useDoseHistory } from '../../composables/useDoseHistory'
 import { usePlan } from '../../composables/usePlan'
 import { formatConcentration } from '../../engine'
@@ -25,6 +26,7 @@ const {
 } = useWorkbench()
 
 const sim = useSimulation()
+const eff = useEffectSimulation()
 const { doses } = useDoseHistory()
 const { startNew: startNewPlan } = usePlan()
 
@@ -35,14 +37,24 @@ const desktopCenterText = computed(() => {
   const first = sim.summaries.value[0]
   if (first) {
     const val = first.calibratedCurrent ?? first.current
-    return `${first.name} ${formatConcentration(val, first.unit)} · ${doses.value.length} 条记录`
+    return `${first.zhName || first.name} ${formatConcentration(val, first.unit)} · ${doses.value.length} 条记录`
+  }
+  const effFirst = eff.effectSummaries.value[0]
+  if (effFirst) {
+    return `${effFirst.zhName || effFirst.name} ${effFirst.phaseLabel} ${Math.round(effFirst.currentIntensity * 100)}% · ${doses.value.length} 条记录`
   }
   return `Valence · ${doses.value.length} 条用药记录`
 })
 
 const mobileTitle = computed(() => {
   switch (mobileTab.value) {
-    case 'curve': return '浓度曲线'
+    case 'curve': {
+      const hasPk = sim.rawResults.value.length > 0
+      const hasEff = eff.hasEffectDoses.value
+      if (hasEff && !hasPk) return '药效曲线'
+      if (hasEff && hasPk) return '浓度与药效'
+      return '浓度曲线'
+    }
     case 'records': return mobileRecordsSubTab.value === 'plans' ? '周期方案' : '用药记录'
     case 'calibration': return '血检校准'
   }
@@ -71,7 +83,7 @@ const mobileAction = computed<{ label: string; run: () => void }>(() => {
     brand-name="VALENCE"
     brand-tag="PK WORKBENCH"
     :center-text="isMobile ? mobileTitle : desktopCenterText"
-    :center-active="isMobile || sim.summaries.value.length > 0"
+    :center-active="isMobile || sim.summaries.value.length > 0 || eff.hasEffectDoses.value"
     :left-active="isMobile ? mobileDrawerOpen : leftShown"
     :right-active="rightShown"
     :show-right-toggle="!isMobile"

@@ -4,14 +4,14 @@ import { VlIcon } from '@valance-ui/vue'
 import { useDrugLibrary } from '../../composables/useDrugLibrary'
 import { useWorkbench } from '../../composables/useWorkbench'
 import { useToast } from '../../composables/useToast'
-import { formatRouteLabel } from '../../engine'
+import { formatRouteLabel, isEffectJournalDrug } from '../../engine'
 
 const props = defineProps<{
   drugId: string
 }>()
 
 const { allDrugs, removeDrug } = useDrugLibrary()
-const { openAddDoseTab, openCustomDrugTab, closeTab } = useWorkbench()
+const { openAddDoseTab, openCustomDrugTab, openCreditsTab, closeTab } = useWorkbench()
 const toast = useToast()
 
 const confirmDel = ref(false)
@@ -59,6 +59,7 @@ const PARAM_LABELS: Record<string, string> = {
   widmark_r: 'Widmark 分布因子 r (L/kg)',
   widmark_vmax_mg_dl_h: '零级消除 Vmax (mg/dL/h)',
   widmark_km_mg_dl: '米氏常数 Km (mg/dL)',
+  common_dose_mg: '常规参考剂量 (mg)',
   density_g_per_ml: '液体密度 (g/mL)',
 }
 
@@ -103,13 +104,21 @@ async function handleDelete() {
         <span class="head-bar shape-rect" />
         <div>
           <h2 class="head-name">
-            {{ drug.name }}
-            <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="head-zh">· {{ drug.zh_name }}</span>
+            {{ drug.zh_name || drug.name }}
+            <span v-if="drug.zh_name && drug.zh_name !== drug.name" class="head-zh">· {{ drug.name }}</span>
           </h2>
           <div class="head-badges">
             <span class="badge primary shape-pill">{{ drug.source.toUpperCase() }}</span>
             <span v-if="drug.group_id" class="badge secondary shape-pill">分组 {{ drug.group_id }}</span>
             <span v-if="drug.category" class="badge neutral shape-pill">{{ drug.category }}</span>
+            <span
+              v-for="t in (drug.tags ?? [])"
+              :key="t"
+              class="badge secondary shape-pill"
+            >
+              #{{ t }}
+            </span>
+            <span v-if="isEffectJournalDrug(drug)" class="badge secondary shape-pill">含主观药效曲线</span>
             <span class="badge neutral shape-pill">{{ modelLabel }}</span>
             <span v-if="drug.allometric_weight" class="badge neutral shape-pill">异速体重缩放</span>
             <span v-if="drug.estimated_pk" class="badge neutral shape-pill">分类估算参数</span>
@@ -188,6 +197,25 @@ async function handleDelete() {
           <div v-if="dp.total_h !== undefined" class="kv-row compact"><span>总时长 Total</span><strong class="mono">{{ formatPhaseH(dp.total_h) }}</strong></div>
         </div>
       </div>
+    </section>
+
+    <section class="source-footer shape-rect">
+      <div class="source-text">
+        <strong>数据来源与模型参考：</strong>
+        <span v-if="drug.source === 'hrt'">
+          参考 hrt.mahiro.uk 与 Transfeminine Science 药代动力学公开模型参数。
+        </span>
+        <span v-else-if="drug.source === 'journal'">
+          参考 Oyama Journal (journal.mahiro.uk) 收录条目及 PsychonautWiki / TripSit / Wikipedia / Wikidata 上游公开药理数据；服用后将同时展示血药浓度代谢 (PK) 曲线与主观药效感知曲线。
+        </span>
+        <span v-else>
+          用户自定义物质参数；{{ isEffectJournalDrug(drug) ? '已标注 journal 标签，服用后将同时展示血药浓度代谢曲线与主观药效感知曲线。' : '服用后绘制药代血药浓度曲线。' }}
+        </span>
+      </div>
+      <button type="button" class="flat-btn" @click="openCreditsTab">
+        <VlIcon name="book" :size="12" />
+        <span>鸣谢与引用</span>
+      </button>
     </section>
   </div>
 
@@ -360,5 +388,28 @@ async function handleDelete() {
   padding: 40px;
   text-align: center;
   color: var(--text-muted);
+}
+
+.source-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background-color: var(--bg-activity);
+  border-left: 3px solid var(--accent-primary);
+  flex-wrap: wrap;
+}
+
+.source-text {
+  font-size: var(--ui-font-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 200px;
+}
+
+.source-text strong {
+  color: var(--text-primary);
 }
 </style>

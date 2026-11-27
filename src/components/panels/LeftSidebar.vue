@@ -5,9 +5,10 @@ import DoseHistoryPanel from './DoseHistoryPanel.vue'
 import DrugLibraryPanel from './DrugLibraryPanel.vue'
 import PlanListPanel from './PlanListPanel.vue'
 import SettingsPanel from './SettingsPanel.vue'
+import CreditsView from '../workspace/CreditsView.vue'
 
 const { activitySection } = useWorkbench()
-const sectionOrder = ['history', 'library', 'plans', 'settings']
+const sectionOrder = ['history', 'library', 'plans', 'credits', 'settings']
 const dir = ref<'next' | 'prev'>('next')
 
 watch(activitySection, (next, prev) => {
@@ -29,6 +30,7 @@ const transitionName = computed(() =>
       <DoseHistoryPanel v-if="activitySection === 'history'" key="history" />
       <DrugLibraryPanel v-else-if="activitySection === 'library'" key="library" />
       <PlanListPanel v-else-if="activitySection === 'plans'" key="plans" />
+      <CreditsView v-else-if="activitySection === 'credits'" key="credits" in-sidebar />
       <SettingsPanel v-else key="settings" />
     </Transition>
   </aside>

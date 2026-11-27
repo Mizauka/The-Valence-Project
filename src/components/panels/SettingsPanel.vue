@@ -26,7 +26,7 @@ const {
   setAccentScheme,
 } = useThemeMode()
 
-const { isMobile, isDual, editingDoseId, resetSplitLayout } = useWorkbench()
+const { isMobile, isDual, editingDoseId, resetSplitLayout, openCreditsTab } = useWorkbench()
 const { doses, selectDose } = useDoseHistory()
 const {
   isStandalone,
@@ -311,6 +311,22 @@ async function handleClearAllRecords() {
             <span>{{ isDual ? '恢复 4 / 6 默认比例' : '恢复默认三栏比例' }}</span>
           </button>
         </section>
+
+        <!-- Acknowledgments & Open-Source Citations -->
+        <section class="setting-item">
+          <div class="item-head">
+            <span class="item-label">鸣谢与开源引用</span>
+            <span class="item-meta">模型 · 数据库 · 开源组件</span>
+          </div>
+          <div class="credits-summary shape-rect">
+            <div class="credits-row"><strong>药代与数据库</strong><span>hrt.mahiro.uk · Oyama Journal · Transfeminine Science</span></div>
+            <div class="credits-row"><strong>开源技术栈</strong><span>Vue 3 · Valance UI · Vite · TypeScript · Vitest</span></div>
+          </div>
+          <button type="button" class="flat-btn secondary" @click="openCreditsTab">
+            <VlIcon name="book" :size="13" />
+            <span>查看完整鸣谢与引用清单</span>
+          </button>
+        </section>
       </div>
     </VlScrollArea>
   </div>
@@ -445,5 +461,28 @@ async function handleClearAllRecords() {
   font-size: var(--ui-font-xs);
   font-weight: 700;
   color: var(--accent-primary-text);
+}
+
+.credits-summary {
+  padding: 8px 10px;
+  background-color: var(--bg-activity);
+  border-left: 3px solid var(--accent-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.credits-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--ui-font-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.credits-row strong {
+  color: var(--text-primary);
+  font-weight: 700;
 }
 </style>
