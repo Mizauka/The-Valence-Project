@@ -1,7 +1,7 @@
 // ─── useDoseHistory ───────────────────────────────────────────────
 // Reactive singleton store for dose records, synced automatically via engineRevision.
 
-import { ref, shallowRef, computed, watch } from 'vue'
+import { effectScope, ref, shallowRef, computed, watch } from 'vue'
 import {
   isEngineReady,
   getAllDoses,
@@ -84,17 +84,19 @@ async function load(): Promise<void> {
 export function useDoseHistory() {
   if (!_watcherInstalled) {
     _watcherInstalled = true
-    watch(
-      engineRevision,
-      () => {
-        if (isEngineReady()) {
-          doses.value = getAllDosesSync()
-        } else {
-          void load()
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    effectScope(true).run(() => {
+      watch(
+        engineRevision,
+        () => {
+          if (isEngineReady()) {
+            doses.value = getAllDosesSync()
+          } else {
+            void load()
+          }
+        },
+        { immediate: true, flush: 'sync' },
+      )
+    })
   }
 
   function selectDose(id: string | null): void {

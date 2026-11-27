@@ -1,7 +1,7 @@
 // ─── useSimulation ────────────────────────────────────────────────
 // Reactive singleton simulation cache synced automatically via engineRevision.
 
-import { ref, readonly, shallowRef, watch } from 'vue'
+import { effectScope, ref, readonly, shallowRef, watch } from 'vue'
 import {
   isEngineReady,
   runSimulation,
@@ -148,17 +148,19 @@ async function simulate(force = false): Promise<void> {
 export function useSimulation() {
   if (!_watcherInstalled) {
     _watcherInstalled = true
-    watch(
-      engineRevision,
-      () => {
-        if (isEngineReady()) {
-          syncFromEngine()
-        } else {
-          void simulate(true)
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    effectScope(true).run(() => {
+      watch(
+        engineRevision,
+        () => {
+          if (isEngineReady()) {
+            syncFromEngine()
+          } else {
+            void simulate(true)
+          }
+        },
+        { immediate: true, flush: 'sync' },
+      )
+    })
   }
 
   return {

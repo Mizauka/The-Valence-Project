@@ -2,7 +2,7 @@
 // Reactive singleton store computing Journal & `journal`-tagged custom drug
 // subjective perceived-effect curves synced automatically via engineRevision.
 
-import { computed, readonly, shallowRef, watch } from 'vue'
+import { computed, effectScope, readonly, shallowRef, watch } from 'vue'
 import {
   engineRevision,
   isEngineReady,
@@ -123,17 +123,19 @@ async function simulateEffects(force = false): Promise<void> {
 export function useEffectSimulation() {
   if (!_watcherInstalled) {
     _watcherInstalled = true
-    watch(
-      engineRevision,
-      () => {
-        if (isEngineReady()) {
-          syncFromEngine()
-        } else {
-          void simulateEffects(true)
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    effectScope(true).run(() => {
+      watch(
+        engineRevision,
+        () => {
+          if (isEngineReady()) {
+            syncFromEngine()
+          } else {
+            void simulateEffects(true)
+          }
+        },
+        { immediate: true, flush: 'sync' },
+      )
+    })
   }
 
   const { locale } = useLocale()

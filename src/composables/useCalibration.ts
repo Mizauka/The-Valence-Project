@@ -1,7 +1,7 @@
 // ─── useCalibration ───────────────────────────────────────────────
 // Reactive singleton store for calibration model and lab results.
 
-import { ref, shallowRef, computed, watch } from 'vue'
+import { effectScope, ref, shallowRef, computed, watch } from 'vue'
 import {
   isEngineReady,
   getCalibrationModel,
@@ -61,18 +61,20 @@ async function load(): Promise<void> {
 export function useCalibration() {
   if (!_watcherInstalled) {
     _watcherInstalled = true
-    watch(
-      engineRevision,
-      () => {
-        if (isEngineReady()) {
-          model.value = getCalibrationModelSync()
-          labResults.value = getLabResultsSync()
-        } else {
-          void load()
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    effectScope(true).run(() => {
+      watch(
+        engineRevision,
+        () => {
+          if (isEngineReady()) {
+            model.value = getCalibrationModelSync()
+            labResults.value = getLabResultsSync()
+          } else {
+            void load()
+          }
+        },
+        { immediate: true, flush: 'sync' },
+      )
+    })
   }
 
   function setSearch(q: string): void {

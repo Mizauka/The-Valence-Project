@@ -131,11 +131,23 @@ async function initEngine(): Promise<ValenceEngine> {
 async function loadUserDataFromOPFS(): Promise<void> {
   const extRaw = getExternalDirHandle() ? await readExternalFile('user.json') : null
   const raw = extRaw ?? (await opfsRead('user.json'))
-  if (!raw) return
+  if (raw) {
+    try {
+      _engine.loadUserData(raw)
+    } catch (e) {
+      console.warn('[engineStore] failed to load user data:', e)
+    }
+  }
   try {
-    _engine.loadUserData(raw)
-  } catch (e) {
-    console.warn('[engineStore] failed to load user data:', e)
+    const cachedW = localStorage.getItem('valence-weight-kg')
+    if (cachedW) {
+      const w = parseFloat(cachedW)
+      if (Number.isFinite(w) && w >= 10 && w <= 400 && (!raw || _engine.getWeight() === 60)) {
+        _engine.setWeight(w)
+      }
+    }
+  } catch {
+    // ignore storage access errors
   }
 }
 
@@ -530,8 +542,13 @@ export function getWeightSync(): number {
 export async function setWeight(kg: number): Promise<void> {
   if (!_initialized) await getEngine()
   _engine.setWeight(kg)
+  try {
+    localStorage.setItem('valence-weight-kg', String(kg))
+  } catch {
+    // ignore storage quota errors
+  }
   bumpRevision()
-  void enqueuePersist(() => saveUserData())
+  await enqueuePersist(() => saveUserData())
 }
 
 export async function getWeight(): Promise<number> {

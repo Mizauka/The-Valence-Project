@@ -1,7 +1,7 @@
 // ─── useDrugLibrary ───────────────────────────────────────────────
 // Reactive singleton store for drug catalog, synced via engineRevision.
 
-import { ref, shallowRef, computed, watch } from 'vue'
+import { effectScope, ref, shallowRef, computed, watch } from 'vue'
 import {
   isEngineReady,
   getAllDrugsWithSource,
@@ -107,17 +107,19 @@ async function load(): Promise<void> {
 export function useDrugLibrary() {
   if (!_watcherInstalled) {
     _watcherInstalled = true
-    watch(
-      engineRevision,
-      () => {
-        if (isEngineReady()) {
-          allDrugs.value = getAllDrugsSync()
-        } else {
-          void load()
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    effectScope(true).run(() => {
+      watch(
+        engineRevision,
+        () => {
+          if (isEngineReady()) {
+            allDrugs.value = getAllDrugsSync()
+          } else {
+            void load()
+          }
+        },
+        { immediate: true, flush: 'sync' },
+      )
+    })
   }
 
   function setSearch(q: string): void {
