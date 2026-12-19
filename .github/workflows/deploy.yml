@@ -18,16 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout The-Valence-Project
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          path: The-Valence-Project
-
-      - name: Checkout ValanceUI sibling workspace
-        uses: actions/checkout@v4
-        with:
-          repository: Mizauka/ValanceUI
-          path: ValanceUI
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -39,26 +31,12 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: |
-            ValanceUI/pnpm-lock.yaml
-            The-Valence-Project/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
-      - name: Build @valance-ui/vue
-        working-directory: ValanceUI
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build:vue
-
-      - name: Install The-Valence-Project dependencies
-        working-directory: The-Valence-Project
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run unit tests
-        working-directory: The-Valence-Project
-        run: pnpm test
-
       - name: Type-check and build
-        working-directory: The-Valence-Project
         run: |
           pnpm build
           touch dist/.nojekyll
@@ -69,7 +47,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: The-Valence-Project/dist
+          path: dist
 
   deploy:
     needs: build

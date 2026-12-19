@@ -1,8 +1,0 @@
-/* ==========================================================================
-   The Valence Project — Shared Design System Styles
-   Design tokens, Light (#FDFCF9) / Dark (#273033) & swapped accent schemes,
-   strict 3-geometry utilities (.shape-rect / .shape-circle / .shape-pill),
-   .flat-* form/button classes, View Transitions, and 3-tier responsive scales
-   are imported directly from `@valance-ui/vue/style.css` and
-   `@valance-ui/vue/workbench.css` in `src/main.ts`.
-   ========================================================================== */

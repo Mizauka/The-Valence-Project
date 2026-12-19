@@ -3,30 +3,30 @@
   <head>
     <meta charset="UTF-8">
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-    <link rel="manifest" href="./manifest.webmanifest">
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#F5F4EF">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="Valence">
-    <title>Valence · 药历与血药浓度工作台</title>
+    <meta name="theme-color" content="#FDFCF9">
+    <meta
+      name="description"
+      content="Valance — 离线优先的药代动力学 / 药效动力学工作台。模拟血药浓度曲线、实测血检校准、受体耐受与相互作用分析，跨 Windows / Android / iOS / Web（Wasm）全库加密本地运行。"
+    >
+    <title>Valance · 离线优先的 PK/PD 药历与感受工作台</title>
     <script>
       (() => {
         try {
-          const locPref = localStorage.getItem('valance-locale-preference') || 'system';
-          const mapLoc = (raw) => {
-            const low = String(raw || '').toLowerCase();
-            if (low.startsWith('ja')) return 'ja';
-            if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-mo') || low.includes('hant')) return 'zh-TW';
-            if (low.startsWith('zh')) return 'zh-CN';
-            return 'en';
-          };
-          document.documentElement.lang =
-            locPref === 'zh-CN' || locPref === 'zh-TW' || locPref === 'en' || locPref === 'ja'
-              ? locPref
-              : mapLoc((navigator.languages && navigator.languages[0]) || navigator.language || 'zh-CN');
+          const pref = localStorage.getItem('valence-site-theme') || 'system';
+          const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const resolved = pref === 'dark' || pref === 'light' ? pref : (prefersDark ? 'dark' : 'light');
+          document.documentElement.dataset.theme = resolved;
+          const surface = localStorage.getItem('valence-site-surface') || 'monet';
+          document.documentElement.dataset.surfaceMode = surface;
+          const loc = localStorage.getItem('valence-site-lang');
+          if (loc === 'zh-CN' || loc === 'en') {
+            document.documentElement.lang = loc;
+          } else {
+            const nav = ((navigator.languages && navigator.languages[0]) || navigator.language || 'zh-CN').toLowerCase();
+            document.documentElement.lang = nav.startsWith('zh') ? 'zh-CN' : 'en';
+          }
         } catch {}
       })();
     </script>
