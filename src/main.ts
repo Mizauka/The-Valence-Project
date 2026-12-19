@@ -12,7 +12,7 @@ configureThemeMode({
   monetHarmonyStorageKey: 'valence-site-monet-harmony',
   surfaceModeStorageKey: 'valence-site-surface',
   defaultTheme: 'system',
-  defaultPalette: 'warm-orange',
+  defaultPalette: 'valance',
   defaultSurfaceMode: 'monet',
   syncMetaThemeColor: true,
 })
