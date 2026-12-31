@@ -95,7 +95,7 @@ const COPY = {
       ctaDownload: '下载多端客户端',
       ctaSource: 'GitHub 源码',
       metrics: [
-        { value: '586', label: '契约校验物质' },
+        { value: '588', label: '契约校验物质' },
         { value: '245', label: '循证相互作用规则' },
         { value: '4 端', label: 'Win / Android / iOS / Web' },
         { value: '0', label: '云端服务器与埋点' },
@@ -279,7 +279,7 @@ const COPY = {
         {
           icon: 'check-circle',
           title: '本地契约测试与确定性洞察',
-          body: '586 条物质记录在 CI 中逐条通过引擎强校验；31 条洞察规则完全在本地确定性运算，绝不偷偷调用云端大模型。',
+          body: '588 条物质记录在 CI 中逐条通过引擎强校验；31 条洞察规则完全在本地确定性运算，绝不偷偷调用云端大模型。',
         },
         {
           icon: 'download',
@@ -313,7 +313,7 @@ const COPY = {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
           license: 'MIT / CC BY-SA 4.0',
-          role: '586 种物质数据集',
+          role: '588 种物质数据集',
           desc: '覆盖 HRT、常规处方/非处方药与可选精神活性物质目录，每条均经过 CI 契约测试严格校验。',
           href: LINKS.dataRepo,
         },
@@ -365,7 +365,7 @@ const COPY = {
       ctaDownload: 'Download Builds',
       ctaSource: 'GitHub Repository',
       metrics: [
-        { value: '586', label: 'Contract-tested substances' },
+        { value: '588', label: 'Contract-tested substances' },
         { value: '245', label: 'Sourced DDI rules' },
         { value: '4', label: 'Win · Android · iOS · Web' },
         { value: '0', label: 'Servers or telemetry' },
@@ -549,7 +549,7 @@ const COPY = {
         {
           icon: 'check-circle',
           title: 'Contract-Tested Data & Local Rules',
-          body: 'All 586 substance entries pass strict engine contract tests in CI, and all 31 insight rules run deterministically on-device without calling any external LLM.',
+          body: 'All 588 substance entries pass strict engine contract tests in CI, and all 31 insight rules run deterministically on-device without calling any external LLM.',
         },
         {
           icon: 'download',
@@ -583,7 +583,7 @@ const COPY = {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
           license: 'MIT / CC BY-SA 4.0',
-          role: '586-Substance Dataset',
+          role: '588-Substance Dataset',
           desc: 'HRT, general clinical/OTC medicines, and opt-in psychoactive reference catalogs validated by strict CI contract tests.',
           href: LINKS.dataRepo,
         },

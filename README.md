@@ -10,7 +10,7 @@
 - **客户端下载（Windows / Android / iOS）**：`https://github.com/Mizauka/ValenceClient/releases`
 - **应用主仓库（Flutter）**：[`Mizauka/ValenceClient`](https://github.com/Mizauka/ValenceClient)（GPL-3.0）
 - **药代/药效引擎（Dart）**：[`Mizauka/ValencePKPD`](https://github.com/Mizauka/ValencePKPD)（GPL-3.0）
-- **物质数据集（586 种物质）**：[`Mizauka/ValenceDrugDataList`](https://github.com/Mizauka/ValenceDrugDataList)（CC BY-SA 4.0）
+- **物质数据集（588 种物质）**：[`Mizauka/ValenceDrugDataList`](https://github.com/Mizauka/ValenceDrugDataList)（CC BY-SA 4.0）
 - **设计系统**：[`Mizauka/ValanceUIFlutter`](https://github.com/Mizauka/ValanceUIFlutter)（Flutter · MIT） / [`Mizauka/ValanceUI`](https://github.com/Mizauka/ValanceUI)（Vue 3 · `@mizauka/valance-ui-vue` · MIT）
 
 ## 本地开发与构建
