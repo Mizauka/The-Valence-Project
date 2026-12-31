@@ -57,9 +57,9 @@ export interface RepoItem {
 }
 
 export const LINKS = {
-  webApp: 'https://mizauka.github.io/ValanceFlutter/',
-  releases: 'https://github.com/Mizauka/ValanceFlutter/releases',
-  flutterRepo: 'https://github.com/Mizauka/ValanceFlutter',
+  webApp: 'https://mizauka.github.io/ValenceClient/',
+  releases: 'https://github.com/Mizauka/ValenceClient/releases',
+  clientRepo: 'https://github.com/Mizauka/ValenceClient',
   pkpdRepo: 'https://github.com/Mizauka/ValencePKPD',
   uiFlutterRepo: 'https://github.com/Mizauka/ValanceUIFlutter',
   uiVueRepo: 'https://github.com/Mizauka/ValanceUI',
@@ -96,7 +96,7 @@ const COPY = {
       ctaSource: 'GitHub 源码',
       metrics: [
         { value: '586', label: '契约校验物质' },
-        { value: '96', label: '循证相互作用规则' },
+        { value: '122', label: '循证相互作用规则' },
         { value: '4 端', label: 'Win / Android / iOS / Web' },
         { value: '0', label: '云端服务器与埋点' },
       ],
@@ -167,7 +167,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: '相互作用、剂量负荷与耐受',
-          desc: '覆盖 21 个物质类别与 96 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
+          desc: '覆盖 24 个物质类别与 122 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
           highlights: ['按启用分类动态过滤 DDI', '24h 累计负荷高危拦截', '靶点占有率与耐受时间轴'],
         },
         {
@@ -294,17 +294,17 @@ const COPY = {
       subtitle: '药理算法、数据集、跨端设计系统与应用本体清晰解耦，全部代码公开可审计。',
       repos: [
         {
-          name: 'ValanceFlutter',
+          name: 'ValenceClient',
           packageName: 'valence_app',
           license: 'GPL-3.0',
           role: '跨平台应用本体',
           desc: 'Windows / Android / iOS / Web 四端应用外壳、加密存储层、提醒服务、工作台状态与本地洞察。',
-          href: LINKS.flutterRepo,
+          href: LINKS.clientRepo,
         },
         {
           name: 'ValencePKPD',
           packageName: 'valence_pkpd',
-          license: 'MIT',
+          license: 'GPL-3.0',
           role: '纯 Dart PK/PD 核心引擎',
           desc: '零 Flutter 依赖的纯 Dart 药代/药效仿真、OU–Kalman 校准、DDI 规则与受体耐受 ODE 引擎，可独立用于 CLI 或 Isolate。',
           href: LINKS.pkpdRepo,
@@ -366,7 +366,7 @@ const COPY = {
       ctaSource: 'GitHub Repository',
       metrics: [
         { value: '586', label: 'Contract-tested substances' },
-        { value: '96', label: 'Sourced DDI rules' },
+        { value: '122', label: 'Sourced DDI rules' },
         { value: '4', label: 'Win · Android · iOS · Web' },
         { value: '0', label: 'Servers or telemetry' },
       ],
@@ -437,7 +437,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: 'Interactions, Load & Tolerance',
-          desc: '96 interaction rules across 21 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
+          desc: '122 interaction rules across 24 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
           highlights: ['Opt-in category DDI filtering', '24h cumulative load guard', 'Receptor tolerance timeline'],
         },
         {
@@ -564,17 +564,17 @@ const COPY = {
       subtitle: 'Kinetics math, datasets, cross-platform UI kits, and the application shell are cleanly separated and independently auditable.',
       repos: [
         {
-          name: 'ValanceFlutter',
+          name: 'ValenceClient',
           packageName: 'valence_app',
           license: 'GPL-3.0',
           role: 'Cross-Platform Application',
           desc: 'Windows, Android, iOS, and Web application shell, encrypted Drift storage, reminders, workbench stores, and local insights.',
-          href: LINKS.flutterRepo,
+          href: LINKS.clientRepo,
         },
         {
           name: 'ValencePKPD',
           packageName: 'valence_pkpd',
-          license: 'MIT',
+          license: 'GPL-3.0',
           role: 'Pure Dart PK/PD Engine',
           desc: 'Zero-Flutter pure Dart package covering multi-compartment kinetics, OU–Kalman calibration, DDI rules, and receptor tolerance ODEs.',
           href: LINKS.pkpdRepo,
