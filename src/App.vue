@@ -161,7 +161,7 @@ function openExternal(url: string) {
                 size="lg"
                 shape="pill"
                 icon="github"
-                @click="openExternal(LINKS.flutterRepo)"
+                @click="openExternal(LINKS.clientRepo)"
               >
                 {{ copy.hero.ctaSource }}
               </VlButton>
@@ -420,7 +420,7 @@ function openExternal(url: string) {
             <span>The Valence Project · GPL-3.0 / MIT / CC BY-SA 4.0</span>
           </div>
           <div class="footer-links">
-            <a :href="LINKS.flutterRepo" target="_blank" rel="noopener noreferrer">ValanceFlutter</a>
+            <a :href="LINKS.clientRepo" target="_blank" rel="noopener noreferrer">ValenceClient</a>
             <a :href="LINKS.uiVueNpm" target="_blank" rel="noopener noreferrer">{{ copy.footer.builtWith }}</a>
             <a :href="LINKS.legacyArchive" target="_blank" rel="noopener noreferrer">{{ copy.footer.legacyLabel }}</a>
           </div>
