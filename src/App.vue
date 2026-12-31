@@ -417,7 +417,7 @@ function openExternal(url: string) {
         <div class="footer-bottom">
           <div class="footer-brand">
             <VlShape shape="clover-8" :size="16" fill="var(--accent-primary)" />
-            <span>The Valence Project · GPL-3.0 / MIT / CC BY-SA 4.0</span>
+            <span>The Valence Project · {{ copy.footer.siteMeta }}</span>
           </div>
           <div class="footer-links">
             <a :href="LINKS.clientRepo" target="_blank" rel="noopener noreferrer">ValenceClient</a>
