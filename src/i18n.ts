@@ -96,7 +96,7 @@ const COPY = {
       ctaSource: 'GitHub 源码',
       metrics: [
         { value: '586', label: '契约校验物质' },
-        { value: '244', label: '循证相互作用规则' },
+        { value: '245', label: '循证相互作用规则' },
         { value: '4 端', label: 'Win / Android / iOS / Web' },
         { value: '0', label: '云端服务器与埋点' },
       ],
@@ -167,7 +167,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: '相互作用、剂量负荷与耐受',
-          desc: '覆盖 33 个物质类别与 244 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
+          desc: '覆盖 33 个物质类别与 245 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
           highlights: ['按启用分类动态过滤 DDI', '24h 累计负荷高危拦截', '靶点占有率与耐受时间轴'],
         },
         {
@@ -366,7 +366,7 @@ const COPY = {
       ctaSource: 'GitHub Repository',
       metrics: [
         { value: '586', label: 'Contract-tested substances' },
-        { value: '244', label: 'Sourced DDI rules' },
+        { value: '245', label: 'Sourced DDI rules' },
         { value: '4', label: 'Win · Android · iOS · Web' },
         { value: '0', label: 'Servers or telemetry' },
       ],
@@ -437,7 +437,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: 'Interactions, Load & Tolerance',
-          desc: '244 interaction rules across 33 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
+          desc: '245 interaction rules across 33 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
           highlights: ['Opt-in category DDI filtering', '24h cumulative load guard', 'Receptor tolerance timeline'],
         },
         {
