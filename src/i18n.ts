@@ -95,8 +95,8 @@ const COPY = {
       ctaDownload: '下载多端客户端',
       ctaSource: 'GitHub 源码',
       metrics: [
-        { value: '586', label: '契约校验物质' },
-        { value: '122', label: '循证相互作用规则' },
+        { value: '588', label: '契约校验物质' },
+        { value: '245', label: '循证相互作用规则' },
         { value: '4 端', label: 'Win / Android / iOS / Web' },
         { value: '0', label: '云端服务器与埋点' },
       ],
@@ -167,7 +167,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: '相互作用、剂量负荷与耐受',
-          desc: '覆盖 24 个物质类别与 122 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
+          desc: '覆盖 33 个物质类别与 245 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
           highlights: ['按启用分类动态过滤 DDI', '24h 累计负荷高危拦截', '靶点占有率与耐受时间轴'],
         },
         {
@@ -279,7 +279,7 @@ const COPY = {
         {
           icon: 'check-circle',
           title: '本地契约测试与确定性洞察',
-          body: '586 条物质记录在 CI 中逐条通过引擎强校验；31 条洞察规则完全在本地确定性运算，绝不偷偷调用云端大模型。',
+          body: '588 条物质记录在 CI 中逐条通过引擎强校验；31 条洞察规则完全在本地确定性运算，绝不偷偷调用云端大模型。',
         },
         {
           icon: 'download',
@@ -313,7 +313,7 @@ const COPY = {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
           license: 'MIT / CC BY-SA 4.0',
-          role: '586 种物质数据集',
+          role: '588 种物质数据集',
           desc: '覆盖 HRT、常规处方/非处方药与可选精神活性物质目录，每条均经过 CI 契约测试严格校验。',
           href: LINKS.dataRepo,
         },
@@ -365,8 +365,8 @@ const COPY = {
       ctaDownload: 'Download Builds',
       ctaSource: 'GitHub Repository',
       metrics: [
-        { value: '586', label: 'Contract-tested substances' },
-        { value: '122', label: 'Sourced DDI rules' },
+        { value: '588', label: 'Contract-tested substances' },
+        { value: '245', label: 'Sourced DDI rules' },
         { value: '4', label: 'Win · Android · iOS · Web' },
         { value: '0', label: 'Servers or telemetry' },
       ],
@@ -437,7 +437,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: 'Interactions, Load & Tolerance',
-          desc: '122 interaction rules across 24 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
+          desc: '245 interaction rules across 33 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
           highlights: ['Opt-in category DDI filtering', '24h cumulative load guard', 'Receptor tolerance timeline'],
         },
         {
@@ -549,7 +549,7 @@ const COPY = {
         {
           icon: 'check-circle',
           title: 'Contract-Tested Data & Local Rules',
-          body: 'All 586 substance entries pass strict engine contract tests in CI, and all 31 insight rules run deterministically on-device without calling any external LLM.',
+          body: 'All 588 substance entries pass strict engine contract tests in CI, and all 31 insight rules run deterministically on-device without calling any external LLM.',
         },
         {
           icon: 'download',
@@ -583,7 +583,7 @@ const COPY = {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
           license: 'MIT / CC BY-SA 4.0',
-          role: '586-Substance Dataset',
+          role: '588-Substance Dataset',
           desc: 'HRT, general clinical/OTC medicines, and opt-in psychoactive reference catalogs validated by strict CI contract tests.',
           href: LINKS.dataRepo,
         },
