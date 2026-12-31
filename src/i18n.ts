@@ -86,17 +86,17 @@ const COPY = {
     },
     hero: {
       eyebrow: '离线优先 · 药代动力学 / 药效动力学工作台',
-      version: 'v3.0.0-alpha.7',
+      version: '客户端 v3.0.0-alpha.7',
       titleLine1: '把血药浓度曲线与真实感受，',
       titleLine2: '放在同一条离线时间轴上。',
       subtitle:
-        '面向 HRT 与精神活性物质的离线自我观察工作台：模拟多室药代动力学曲线、用真实化验值后验校准、追踪受体耐受与相互作用，并将每一刻主观感受与体内状态并置记录。无账号、无统计、无服务器。',
+        '面向 HRT 与精神活性物质的离线自我观察工作台：模拟多室药代动力学曲线、用真实化验值后验校准、追踪受体耐受与相互作用，并将每一刻主观感受与体内状态并置记录。安装后默认空库、不内置任何药物数据；标准药物库由你主动导入，其中 journal（精神活性）数据集默认关闭、须 opt-in 启用。无账号、无统计、无服务器。',
       ctaWeb: '立即打开 Web 版（Wasm）',
       ctaDownload: '下载多端客户端',
       ctaSource: 'GitHub 源码',
       metrics: [
-        { value: '588', label: '契约校验物质' },
-        { value: '245', label: '循证相互作用规则' },
+        { value: '588', label: '可选药物库物质（默认空库）' },
+        { value: '414', label: '循证相互作用规则' },
         { value: '4 端', label: 'Win / Android / iOS / Web' },
         { value: '0', label: '云端服务器与埋点' },
       ],
@@ -167,7 +167,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: '相互作用、剂量负荷与耐受',
-          desc: '覆盖 33 个物质类别与 245 条相互作用规则（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
+          desc: '覆盖 46 个物质类别与 414 条相互作用规则（258 条主动告警）（每条附 sources 与 reviewed_at），结合轻/常用/强/危险剂量分级、24 小时累计负荷拦截与受体下调耐受 ODE 曲线。',
           highlights: ['按启用分类动态过滤 DDI', '24h 累计负荷高危拦截', '靶点占有率与耐受时间轴'],
         },
         {
@@ -269,7 +269,7 @@ const COPY = {
     privacy: {
       eyebrow: 'PRIVACY BY DESIGN',
       title: '你的药历与感受，永远只属于你的设备',
-      subtitle: '不设账号体系、不接入第三方统计 SDK、不向任何远程服务器上传数据。唯一会触发网络请求的操作，只有你主动点击外部链接。',
+      subtitle: '不设账号体系、不接入第三方统计 SDK、不向任何远程服务器上传数据。网络请求只发生在你主动操作时：点击外部链接，或主动从仓库链接 / ZIP / JSON 导入药物库。',
       cards: [
         {
           icon: 'lock',
@@ -312,9 +312,9 @@ const COPY = {
         {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
-          license: 'MIT / CC BY-SA 4.0',
-          role: '588 种物质数据集',
-          desc: '覆盖 HRT、常规处方/非处方药与可选精神活性物质目录，每条均经过 CI 契约测试严格校验。',
+          license: '代码 MIT / 数据 CC BY-SA 4.0',
+          role: '588 种物质可选药物库',
+          desc: '客户端默认空库、不内置数据；本库由用户主动导入。覆盖 HRT 与常规处方/非处方药，journal 精神活性数据集默认关闭、须 opt-in 启用；每条均经过 CI 契约测试严格校验。',
           href: LINKS.dataRepo,
         },
         {
@@ -337,6 +337,7 @@ const COPY = {
         '参考与致谢：Oyama’s HRT Tracker · HRT-Recorder · Transmtf-HRT-Tracker · hrt.mahiro.uk · Oyama Journal · Transfeminine Science · PsychonautWiki · TripSit · Wikipedia / Wikidata。本项目与上述项目无隶属关系。',
       legacyLabel: '原 Vue 网页版归档 (legacy-vue-app)',
       builtWith: 'Built with @mizauka/valance-ui-vue',
+      siteMeta: '本介绍站 v2.0.0 · 站点代码 GPL-3.0（各仓库许可见上方卡片）',
     },
   },
   en: {
@@ -356,17 +357,17 @@ const COPY = {
     },
     hero: {
       eyebrow: 'OFFLINE-FIRST PK/PD WORKBENCH',
-      version: 'v3.0.0-alpha.7',
+      version: 'Client v3.0.0-alpha.7',
       titleLine1: 'Simulated serum curves and how it actually felt,',
       titleLine2: 'aligned on one private offline timeline.',
       subtitle:
-        'An offline-first pharmacokinetic & pharmacodynamic workbench for HRT and psychoactive substances: simulate multi-compartment curves, calibrate with real lab values, track tolerance and interactions, and log subjective feelings alongside active blood levels. No account, no analytics, no server.',
+        'An offline-first pharmacokinetic & pharmacodynamic workbench for HRT and psychoactive substances: simulate multi-compartment curves, calibrate with real lab values, track tolerance and interactions, and log subjective feelings alongside active blood levels. Ships with an empty library by default — no drug data built in; you import the standard library yourself, and its journal (psychoactive) datasets stay off until you opt in. No account, no analytics, no server.',
       ctaWeb: 'Launch Web App (Wasm)',
       ctaDownload: 'Download Builds',
       ctaSource: 'GitHub Repository',
       metrics: [
-        { value: '588', label: 'Contract-tested substances' },
-        { value: '245', label: 'Sourced DDI rules' },
+        { value: '588', label: 'Optional-library substances (empty by default)' },
+        { value: '414', label: 'Sourced DDI rules' },
         { value: '4', label: 'Win · Android · iOS · Web' },
         { value: '0', label: 'Servers or telemetry' },
       ],
@@ -437,7 +438,7 @@ const COPY = {
           icon: 'warning',
           badge: 'UNDERSTAND',
           title: 'Interactions, Load & Tolerance',
-          desc: '245 interaction rules across 33 substance classes — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
+          desc: '414 interaction rules across 46 substance classes (258 active alerts) — each carrying sources and reviewed_at — paired with dose-tier warnings, 24-hour cumulative dose guards, target occupancy, and receptor-tolerance ODE curves.',
           highlights: ['Opt-in category DDI filtering', '24h cumulative load guard', 'Receptor tolerance timeline'],
         },
         {
@@ -539,7 +540,7 @@ const COPY = {
     privacy: {
       eyebrow: 'PRIVACY BY DESIGN',
       title: 'Your health timeline stays strictly on your own device',
-      subtitle: 'No sign-up, no analytics SDK, no telemetry, and no backend server. The only network activity happens when you explicitly open an external link.',
+      subtitle: 'No sign-up, no analytics SDK, no telemetry, and no backend server. Network activity happens only on your explicit action: opening an external link, or importing a drug library from a repository link, ZIP, or JSON file.',
       cards: [
         {
           icon: 'lock',
@@ -582,9 +583,9 @@ const COPY = {
         {
           name: 'ValenceDrugDataList',
           packageName: 'valence_drug_data_list',
-          license: 'MIT / CC BY-SA 4.0',
-          role: '588-Substance Dataset',
-          desc: 'HRT, general clinical/OTC medicines, and opt-in psychoactive reference catalogs validated by strict CI contract tests.',
+          license: 'Code MIT / Data CC BY-SA 4.0',
+          role: '588-Substance Optional Library',
+          desc: 'The client ships empty with no built-in data; this library is imported by the user. Covers HRT and general clinical/OTC medicines; journal psychoactive datasets are off by default and require opt-in. Validated by strict CI contract tests.',
           href: LINKS.dataRepo,
         },
         {
@@ -607,6 +608,7 @@ const COPY = {
         'References & acknowledgements: Oyama’s HRT Tracker · HRT-Recorder · Transmtf-HRT-Tracker · hrt.mahiro.uk · Oyama Journal · Transfeminine Science · PsychonautWiki · TripSit · Wikipedia / Wikidata. Valance is not affiliated with any of the projects above.',
       legacyLabel: 'Retired Vue App Archive (legacy-vue-app)',
       builtWith: 'Built with @mizauka/valance-ui-vue',
+      siteMeta: 'This showcase site v2.0.0 · site code GPL-3.0 (per-repo licenses above)',
     },
   },
 } as const
