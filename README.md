@@ -10,7 +10,7 @@
 - **客户端下载（Windows / Android / iOS）**：`https://github.com/Mizauka/ValenceClient/releases`
 - **应用主仓库（Flutter）**：[`Mizauka/ValenceClient`](https://github.com/Mizauka/ValenceClient)（GPL-3.0）
 - **药代/药效引擎（Dart）**：[`Mizauka/ValencePKPD`](https://github.com/Mizauka/ValencePKPD)（GPL-3.0）
-- **可选物质数据集（588 种物质、46 个 DDI 类别、414 条相互作用规则，其中 258 条主动告警）**：[`Mizauka/ValenceDrugDataList`](https://github.com/Mizauka/ValenceDrugDataList)（代码 MIT / 数据 CC BY-SA 4.0）。客户端安装后**默认空库、不内置任何药物数据**，标准药物库由用户主动导入；其中 journal（精神活性）数据集默认关闭，须 opt-in 启用。
+- **可选物质数据集（数百种物质与相互作用规则）**：[`Mizauka/ValenceDrugDataList`](https://github.com/Mizauka/ValenceDrugDataList)（代码 MIT / 数据 CC BY-SA 4.0）。客户端安装后**默认空库、不内置任何药物数据**，标准药物库由用户主动导入；其中 journal（精神活性）数据集默认关闭，须 opt-in 启用。
 - **设计系统**：[`Mizauka/ValanceUIFlutter`](https://github.com/Mizauka/ValanceUIFlutter)（Flutter · MIT） / [`Mizauka/ValanceUI`](https://github.com/Mizauka/ValanceUI)（Vue 3 · `@mizauka/valance-ui-vue` · MIT）
 
 ## 本站许可与版本
